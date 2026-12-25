@@ -30,8 +30,22 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files (keep .env.example tracked, ignore local secrets)
 .env*
+!.env.example
+
+# generated audio, logs, and local test outputs
+/tmp-test-audio/
+credit-test-results.json
+seed-failures.json
+*.wav
+
+# database schema and local datasets
+/supabase/schema.sql
+/data/
+
+# hallmark audit cache
+/.hallmark/
 
 # vercel
 .vercel
