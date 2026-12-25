@@ -203,7 +203,8 @@ async function main() {
           const stt = await checkWithSaaras({
             audioBuffer,
             language: row.language,
-            originalText: row.expectedReading,
+            originalText: row.sentence,
+            alternateText: row.expectedReading,
           });
           sttCalls++;
           transcript = stt.transcript;

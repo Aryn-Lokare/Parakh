@@ -1,4 +1,5 @@
 import { SarvamAIClient, type SarvamAI } from "sarvamai";
+import { normalizeForCompare } from "./text-normalize";
 import type { LanguageKey, VoiceModelKey } from "./types";
 
 let sarvamClient: SarvamAIClient | null = null;
@@ -78,14 +79,6 @@ export async function synthesizeSpeech(params: {
   };
 }
 
-function normalizeForCompare(input: string): string {
-  return input
-    .toLowerCase()
-    .replace(/[\p{P}\p{S}]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 function levenshteinDistance(a: string, b: string): number {
   if (a === b) return 0;
   if (a.length === 0) return b.length;
@@ -111,22 +104,33 @@ function levenshteinDistance(a: string, b: string): number {
 export function computeSaarasMismatch(
   originalText: string,
   transcript: string,
+  alternateText?: string,
 ): { flagged: boolean; similarity: number } {
-  const normOrig = normalizeForCompare(originalText);
   const normTrans = normalizeForCompare(transcript);
 
   if (!normTrans) {
     return { flagged: true, similarity: 0 };
   }
 
-  const maxLen = Math.max(normOrig.length, normTrans.length, 1);
-  const dist = levenshteinDistance(normOrig, normTrans);
-  const similarity = Math.max(0, 1 - dist / maxLen);
+  const candidates = [originalText, alternateText].filter(
+    (v): v is string => Boolean(v && v.trim()),
+  );
+
+  let bestSimilarity = 0;
+  for (const candidate of candidates) {
+    const normOrig = normalizeForCompare(candidate);
+    const maxLen = Math.max(normOrig.length, normTrans.length, 1);
+    const dist = levenshteinDistance(normOrig, normTrans);
+    const similarity = Math.max(0, 1 - dist / maxLen);
+    if (similarity > bestSimilarity) {
+      bestSimilarity = similarity;
+    }
+  }
 
   // Flag potential pronunciation/omission/hallucination mismatches
   return {
-    flagged: similarity < 0.78,
-    similarity: Number(similarity.toFixed(3)),
+    flagged: bestSimilarity < 0.78,
+    similarity: Number(bestSimilarity.toFixed(3)),
   };
 }
 
@@ -134,6 +138,7 @@ export async function checkWithSaaras(params: {
   audioBuffer: Buffer;
   language: LanguageKey;
   originalText: string;
+  alternateText?: string;
 }): Promise<{ transcript: string; flagged: boolean; similarity: number }> {
   const client = getSarvamClient();
   const sttModel = (process.env.SARVAM_STT_MODEL ||
@@ -154,6 +159,7 @@ export async function checkWithSaaras(params: {
   const { flagged, similarity } = computeSaarasMismatch(
     params.originalText,
     transcript,
+    params.alternateText,
   );
 
   return { transcript, flagged, similarity };
