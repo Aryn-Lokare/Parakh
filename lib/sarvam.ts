@@ -1,0 +1,160 @@
+import { SarvamAIClient, type SarvamAI } from "sarvamai";
+import type { LanguageKey, VoiceModelKey } from "./types";
+
+let sarvamClient: SarvamAIClient | null = null;
+
+function getSarvamClient(): SarvamAIClient {
+  if (sarvamClient) return sarvamClient;
+  const apiKey = process.env.SARVAM_API_KEY;
+  if (!apiKey) {
+    throw new Error("Missing SARVAM_API_KEY environment variable.");
+  }
+  sarvamClient = new SarvamAIClient({ apiSubscriptionKey: apiKey });
+  return sarvamClient;
+}
+
+const LANGUAGE_TO_BCP47: Record<
+  LanguageKey,
+  SarvamAI.TextToSpeechLanguage
+> = {
+  marathi: "mr-IN",
+  hindi: "hi-IN",
+  hinglish: "hi-IN",
+  marathi_english: "mr-IN",
+};
+
+const LANGUAGE_TO_STT_MODE: Record<LanguageKey, SarvamAI.Mode> = {
+  marathi: "transcribe",
+  hindi: "transcribe",
+  hinglish: "codemix",
+  marathi_english: "codemix",
+};
+
+export function getVoiceConfig(variant: VoiceModelKey): {
+  model: SarvamAI.TextToSpeechModel;
+  speaker: SarvamAI.TextToSpeechSpeaker;
+} {
+  if (variant === "v4_pro") {
+    return {
+      model: (process.env.SARVAM_TTS_MODEL_PRO ||
+        "bulbul:v4-flash") as SarvamAI.TextToSpeechModel,
+      speaker: (process.env.SARVAM_TTS_SPEAKER_PRO ||
+        "simran_enhi_companion") as SarvamAI.TextToSpeechSpeaker,
+    };
+  }
+
+  return {
+    model: (process.env.SARVAM_TTS_MODEL_FLASH ||
+      "bulbul:v4-flash") as SarvamAI.TextToSpeechModel,
+    speaker: (process.env.SARVAM_TTS_SPEAKER_FLASH ||
+      "shubh_enhi_ads") as SarvamAI.TextToSpeechSpeaker,
+  };
+}
+
+export async function synthesizeSpeech(params: {
+  text: string;
+  language: LanguageKey;
+  variant: VoiceModelKey;
+}): Promise<{ audioBuffer: Buffer; speaker: string }> {
+  const client = getSarvamClient();
+  const { model, speaker } = getVoiceConfig(params.variant);
+
+  const response = await client.textToSpeech.convert({
+    text: params.text,
+    language_code: LANGUAGE_TO_BCP47[params.language],
+    model,
+    speaker,
+    output_audio_codec: "wav",
+  });
+
+  const base64Audio = response.audios?.[0];
+  if (!base64Audio) {
+    throw new Error(`Sarvam TTS returned empty audio for ${params.variant}`);
+  }
+
+  return {
+    audioBuffer: Buffer.from(base64Audio, "base64"),
+    speaker,
+  };
+}
+
+function normalizeForCompare(input: string): string {
+  return input
+    .toLowerCase()
+    .replace(/[\p{P}\p{S}]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function levenshteinDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  if (a.length === 0) return b.length;
+  if (b.length === 0) return a.length;
+
+  const prev = new Array<number>(b.length + 1);
+  const curr = new Array<number>(b.length + 1);
+
+  for (let j = 0; j <= b.length; j++) prev[j] = j;
+
+  for (let i = 1; i <= a.length; i++) {
+    curr[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= b.length; j++) prev[j] = curr[j];
+  }
+
+  return prev[b.length];
+}
+
+export function computeSaarasMismatch(
+  originalText: string,
+  transcript: string,
+): { flagged: boolean; similarity: number } {
+  const normOrig = normalizeForCompare(originalText);
+  const normTrans = normalizeForCompare(transcript);
+
+  if (!normTrans) {
+    return { flagged: true, similarity: 0 };
+  }
+
+  const maxLen = Math.max(normOrig.length, normTrans.length, 1);
+  const dist = levenshteinDistance(normOrig, normTrans);
+  const similarity = Math.max(0, 1 - dist / maxLen);
+
+  // Flag potential pronunciation/omission/hallucination mismatches
+  return {
+    flagged: similarity < 0.78,
+    similarity: Number(similarity.toFixed(3)),
+  };
+}
+
+export async function checkWithSaaras(params: {
+  audioBuffer: Buffer;
+  language: LanguageKey;
+  originalText: string;
+}): Promise<{ transcript: string; flagged: boolean; similarity: number }> {
+  const client = getSarvamClient();
+  const sttModel = (process.env.SARVAM_STT_MODEL ||
+    "saaras:v4") as SarvamAI.SpeechToTextModel;
+
+  const response = await client.speechToText.transcribe({
+    file: {
+      data: params.audioBuffer,
+      filename: "clip.wav",
+      contentType: "audio/wav",
+    },
+    model: sttModel,
+    mode: LANGUAGE_TO_STT_MODE[params.language],
+    language_code: LANGUAGE_TO_BCP47[params.language],
+  });
+
+  const transcript = response.transcript ?? "";
+  const { flagged, similarity } = computeSaarasMismatch(
+    params.originalText,
+    transcript,
+  );
+
+  return { transcript, flagged, similarity };
+}
