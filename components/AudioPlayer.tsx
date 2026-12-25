@@ -49,7 +49,7 @@ export function AudioPlayer({
   };
 
   return (
-    <div className="rounded-xl border border-[#E8E2D9] bg-[#FAF7F2] p-4 transition-colors duration-200 hover:border-[#1A1A1E]">
+    <div className="rounded-[var(--radius-well)] bg-paper-2 p-4 transition-colors duration-150 hover:bg-paper-3/60">
       <audio
         ref={audioRef}
         src={src}
@@ -78,37 +78,47 @@ export function AudioPlayer({
         <button
           type="button"
           onClick={togglePlay}
-          className="inline-flex items-center gap-2 rounded-full bg-[#1A1A1E] text-white text-[14px] font-medium px-4 py-2 shrink-0 cursor-pointer transition-opacity duration-200 hover:opacity-90"
+          className="inline-flex items-center gap-2 rounded-pill bg-ink text-paper text-sm font-medium px-4 py-2 shrink-0 whitespace-nowrap cursor-pointer transition-opacity duration-150 hover:opacity-90 active:translate-y-px"
           aria-label={isPlaying ? `Pause ${label}` : `Play ${label}`}
         >
           {isPlaying ? (
             <>
-              <span className="inline-block w-2 h-2 rounded-full bg-[#FF5C1A] animate-pulse-dot" />
+              <span
+                aria-hidden="true"
+                className="inline-block w-2 h-2 rounded-full bg-accent animate-pulse-dot"
+              />
               <span>Pause</span>
             </>
           ) : (
             <>
-              <span aria-hidden="true">▶</span>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                fill="currentColor"
+                className="w-3.5 h-3.5 shrink-0"
+              >
+                <path d="M4.2 2.8a.6.6 0 0 1 .9-.52l8.4 5.2a.6.6 0 0 1 0 1.04l-8.4 5.2A.6.6 0 0 1 4.2 13.2V2.8Z" />
+              </svg>
               <span>{label}</span>
             </>
           )}
         </button>
 
         <div className="flex-1 min-w-0">
-          <div className="h-1.5 w-full rounded-full bg-[#E8E2D9] overflow-hidden">
+          <div className="h-1.5 w-full rounded-full bg-rule overflow-hidden">
             <div
-              className="h-full bg-[#1A1A1E] transition-[width] duration-200 ease-linear"
-              style={{ width: `${progress}%` }}
+              className="h-full w-full bg-ink origin-left transition-transform duration-150 ease-linear"
+              style={{ transform: `scaleX(${progress / 100})` }}
             />
           </div>
-          <div className="mt-1.5 flex items-center justify-between text-[13px] text-[#6B6B6B]">
-            <span>
+          <div className="mt-1.5 flex items-center justify-between text-xs text-muted">
+            <span className="num">
               {loadError
                 ? "Audio failed to load"
                 : `${formatSeconds(currentTime)} / ${formatSeconds(duration)}`}
             </span>
             {hasFinished && (
-              <span className="text-[#1A1A1E] font-medium">Played</span>
+              <span className="text-ink font-medium">Played</span>
             )}
           </div>
         </div>

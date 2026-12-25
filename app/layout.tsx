@@ -1,32 +1,33 @@
 import type { Metadata } from "next";
-import { Instrument_Serif } from "next/font/google";
+import { Geist, Inter } from "next/font/google";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import "./globals.css";
 
-const instrumentSerif = Instrument_Serif({
-  weight: "400",
+const geist = Geist({
+  weight: ["400"],
   subsets: ["latin"],
-  variable: "--font-instrument-serif",
+  variable: "--font-geist",
+  display: "swap",
+});
+
+const inter = Inter({
+  weight: ["400", "500"],
+  subsets: ["latin"],
+  variable: "--font-inter",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "Parakh. — Blind Voice Evaluation for Sarvam",
+  title: "parakh. | Blind voice evaluation for Sarvam",
   description:
-    "Run tricky Indic and code-mixed sentences through Sarvam voices, flag mismatches with Saaras, and confirm failures via blind human voting.",
+    "Listen to Sarvam voice clips blind across Marathi, Hindi, Hinglish, and Marathi-English and confirm failures before release.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${instrumentSerif.variable} h-full`}>
-      <head>
-        <link
-          rel="stylesheet"
-          href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500&display=swap"
-        />
-      </head>
-      <body className="min-h-full flex flex-col bg-[#FAF7F2] text-[#1A1A1E]">
+    <html lang="en" className={`${geist.variable} ${inter.variable} h-full`}>
+      <body className="min-h-full flex flex-col bg-paper text-ink font-body">
         <Navbar />
         <main className="flex-1">{children}</main>
         <Footer />

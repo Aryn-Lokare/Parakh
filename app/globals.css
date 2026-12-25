@@ -1,36 +1,15 @@
+/* Hallmark · shape: Blind Evaluation Workbench · genre: modern-minimal · theme: custom · redesign: full · job: listen · idea: "A quiet studio desk where listeners test Sarvam voices blind and surface real failures." · vibe: "crisp white Swiss studio, soft pills, saffron signal"
+ * paper: oklch(99% 0.002 60) · accent: oklch(57% 0.21 34) · display: Geist · body: Inter · hero: two-tone Geist headline over soft language pills and live voting card · nav: edge-aligned lowercase wordmark and two text links · footer: minimal hairline mast with two navigation links · imagery: none · signature: the live blind voting workbench rising right below the language pills
+ * axes: light/grotesk-sans/chromatic-orange · posture: restrained · contrast: pass · fold: pass · surface: absolute · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4 · weakest: V, Swiss light paper stays restrained so the live evaluation card and Saffron CTA carry the screen */
 @import "tailwindcss";
-
-:root {
-  --bg-offwhite: #faf7f2;
-  --ink-black: #1a1a1e;
-  --border-soft: #e8e2d9;
-  --text-muted: #6b6b6b;
-  --accent-orange: #ff5c1a;
-  --accent-orange-hover: #e64e12;
-}
-
-@theme inline {
-  --color-background: var(--bg-offwhite);
-  --color-foreground: var(--ink-black);
-  --color-border-soft: var(--border-soft);
-  --color-muted: var(--text-muted);
-  --color-accent: var(--accent-orange);
-  --font-serif: var(--font-instrument-serif), Georgia, serif;
-  --font-sans: "Satoshi", system-ui, -apple-system, sans-serif;
-}
-
-html,
-body {
-  background-color: var(--bg-offwhite);
-  color: var(--ink-black);
-  font-family: "Satoshi", system-ui, -apple-system, sans-serif;
-  -webkit-font-smoothing: antialiased;
-}
+@import "./tokens.css";
+@import "./base.css" layer(base);
 
 @keyframes fadeRise {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -44,14 +23,14 @@ body {
     opacity: 1;
   }
   50% {
-    opacity: 0.4;
+    opacity: 0.35;
   }
 }
 
 @keyframes toastSlideUp {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -60,7 +39,7 @@ body {
 }
 
 .animate-fade-rise {
-  animation: fadeRise 600ms ease-out both;
+  animation: fadeRise 500ms var(--ease-out) both;
 }
 
 .animate-pulse-dot {
@@ -68,5 +47,25 @@ body {
 }
 
 .animate-toast {
-  animation: toastSlideUp 200ms ease-out both;
+  animation: toastSlideUp 200ms var(--ease-out) both;
+}
+
+.js [data-reveal] {
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity var(--dur-long) var(--ease-out), transform var(--dur-long) var(--ease-out);
+  transition-delay: calc(var(--i, 0) * 60ms);
+}
+
+.js [data-reveal].is-in {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .js [data-reveal] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
 }

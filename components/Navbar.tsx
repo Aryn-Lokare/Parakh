@@ -7,37 +7,30 @@ export function Navbar() {
   const pathname = usePathname();
 
   const linkClass = (href: string) =>
-    `text-[15px] font-medium transition-colors duration-200 ${
+    `text-sm font-medium whitespace-nowrap transition-colors duration-150 active:translate-y-px ${
       pathname === href
-        ? "text-[#1A1A1E] underline decoration-[#FF5C1A] decoration-2 underline-offset-8"
-        : "text-[#6B6B6B] hover:text-[#1A1A1E]"
+        ? "text-ink underline decoration-accent decoration-2 underline-offset-8"
+        : "text-muted hover:text-ink"
     }`;
 
   return (
-    <header className="sticky top-0 z-30 h-16 bg-[#FAF7F2]/95 backdrop-blur-sm border-b border-[#E8E2D9]">
-      <div className="max-w-[1120px] mx-auto h-full px-6 md:px-8 flex items-center justify-between">
+    <header className="sticky top-0 z-30 h-16 bg-paper/95 backdrop-blur-sm border-b border-rule">
+      <div className="max-w-[1120px] mx-auto h-full px-5 md:px-8 flex items-center justify-between gap-4">
         <Link
           href="/"
-          className="text-[24px] font-medium tracking-[-0.005em] text-[#1A1A1E]"
+          aria-label="parakh home"
+          className="text-[22px] font-medium tracking-[-0.02em] text-ink whitespace-nowrap active:translate-y-px"
         >
-          Parakh<span className="text-[#FF5C1A]">.</span>
+          parakh<span className="text-accent">.</span>
         </Link>
 
-        <nav className="flex items-center gap-6">
+        <nav aria-label="Primary navigation" className="flex items-center gap-6">
           <Link href="/vote" className={linkClass("/vote")}>
             Vote
           </Link>
           <Link href="/report" className={linkClass("/report")}>
             Report
           </Link>
-          {pathname !== "/vote" && (
-            <Link
-              href="/vote"
-              className="hidden sm:inline-flex items-center justify-center rounded-full bg-[#FF5C1A] text-white text-[14px] font-medium px-5 py-2 transition-all duration-200 hover:bg-[#E64E12] hover:scale-[1.02]"
-            >
-              Start voting
-            </Link>
-          )}
         </nav>
       </div>
     </header>

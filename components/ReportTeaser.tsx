@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ScrollReveal } from "@/components/ScrollReveal";
 import type { ReportSummary } from "@/lib/types";
 
 export function ReportTeaser() {
@@ -17,7 +18,7 @@ export function ReportTeaser() {
         }
       })
       .catch(() => {
-        // Silently keep fallback copy when unconfigured
+        // Keep memo scope metrics when unconfigured
       });
     return () => {
       active = false;
@@ -27,24 +28,65 @@ export function ReportTeaser() {
   const totals = report?.totals;
 
   return (
-    <section className="py-12 border-t border-[#E8E2D9]">
-      <div className="rounded-2xl border border-[#E8E2D9] bg-[#FAF7F2] p-6 md:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-        <div>
-          <p className="text-[13px] text-[#6B6B6B]">Live evaluation snapshot</p>
-          <h2 className="mt-1 font-serif text-[26px] md:text-[32px] leading-[1.15] tracking-[-0.02em]">
-            {totals
-              ? `${totals.sentences_checked} sentences · ${totals.total_votes} blind votes · ${totals.confirmed_failures} confirmed failures`
-              : "Confirmed failures with playable and downloadable clips"}
-          </h2>
+    <section className="py-14 md:py-20">
+      <ScrollReveal>
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+          <div>
+            <h2 className="font-display font-normal text-[length:var(--text-section)] leading-[1.1] tracking-[-0.02em] text-ink">
+              Evaluation scope and live totals
+            </h2>
+            <p className="mt-3 text-[length:var(--text-lead)] text-muted max-w-[54ch]">
+              Built from a 704-sentence test corpus (176 per language) to surface
+              up to five reproducible failures for Sarvam’s release team.
+            </p>
+          </div>
+
+          <Link
+            href="/report"
+            className="inline-flex items-center justify-center rounded-pill border border-rule bg-surface text-ink text-sm md:text-base font-medium px-6 py-3 shrink-0 whitespace-nowrap transition-colors duration-150 hover:border-ink hover:bg-paper-2 active:translate-y-px"
+          >
+            View failure report
+          </Link>
         </div>
 
-        <Link
-          href="/report"
-          className="inline-flex items-center justify-center rounded-full border border-[#1A1A1E] bg-transparent text-[#1A1A1E] text-[16px] font-medium px-6 py-3.5 shrink-0 transition-colors duration-200 hover:bg-[#1A1A1E] hover:text-white"
-        >
-          View report
-        </Link>
-      </div>
+        <div className="mt-12 border-y border-rule grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-rule">
+          <div className="py-6 md:pr-6">
+            <div className="font-display font-normal text-[length:var(--text-display-s)] text-ink num leading-none">
+              {totals ? totals.sentences_checked : 704}
+            </div>
+            <div className="mt-2 text-sm text-muted">
+              {totals ? "Sentences live in voting" : "Sentences in CSV corpus"}
+            </div>
+          </div>
+
+          <div className="py-6 md:px-6">
+            <div className="font-display font-normal text-[length:var(--text-display-s)] text-ink num leading-none">
+              {totals ? totals.total_votes : "3+"}
+            </div>
+            <div className="mt-2 text-sm text-muted">
+              {totals ? "Blind votes recorded" : "Votes needed per clip"}
+            </div>
+          </div>
+
+          <div className="py-6 md:px-6">
+            <div className="font-display font-normal text-[length:var(--text-display-s)] text-ink num leading-none">
+              {totals ? totals.unique_listeners : 4}
+            </div>
+            <div className="mt-2 text-sm text-muted">
+              {totals ? "Listeners participated" : "Languages evaluated"}
+            </div>
+          </div>
+
+          <div className="py-6 md:pl-6">
+            <div className="font-display font-normal text-[length:var(--text-display-s)] text-ink num leading-none">
+              {totals ? totals.confirmed_failures : 5}
+            </div>
+            <div className="mt-2 text-sm text-muted">
+              {totals ? "Confirmed failures found" : "Top failures in report"}
+            </div>
+          </div>
+        </div>
+      </ScrollReveal>
     </section>
   );
 }

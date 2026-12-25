@@ -12,12 +12,12 @@ export interface LanguageOption {
 }
 
 export const LANGUAGES: LanguageOption[] = [
-  { key: "marathi", label: "Marathi", shortLabel: "MR", bcp47: "mr-IN" },
   { key: "hindi", label: "Hindi", shortLabel: "HI", bcp47: "hi-IN" },
+  { key: "marathi", label: "Marathi", shortLabel: "MR", bcp47: "mr-IN" },
   { key: "hinglish", label: "Hinglish", shortLabel: "HI-EN", bcp47: "hi-IN" },
   {
     key: "marathi_english",
-    label: "Marathi-English",
+    label: "Marathi - English (Mix)",
     shortLabel: "MR-EN",
     bcp47: "mr-IN",
   },
@@ -27,7 +27,7 @@ export const LANGUAGE_LABELS: Record<LanguageKey, string> = {
   marathi: "Marathi",
   hindi: "Hindi",
   hinglish: "Hinglish",
-  marathi_english: "Marathi-English",
+  marathi_english: "Marathi - English (Mix)",
 };
 
 export const MODEL_LABELS: Record<VoiceModelKey, string> = {
@@ -38,15 +38,34 @@ export const MODEL_LABELS: Record<VoiceModelKey, string> = {
 export interface BlindClip {
   id: string;
   url: string;
+  saarasFlagged: boolean;
+  saarasTranscript: string | null;
 }
 
 export interface BlindBallot {
   sentenceId: string;
   text: string;
   language: LanguageKey;
+  category?: string;
   clipA: BlindClip;
   clipB: BlindClip;
   remainingCount: number;
+  totalRows: number;
+  alreadyVoted?: boolean;
+}
+
+export type LanguageFilterKey = "all" | LanguageKey;
+
+export type LanguageCounts = Record<LanguageFilterKey, number>;
+
+export interface BallotFeedResponse {
+  configured: boolean;
+  items: BlindBallot[];
+  counts: LanguageCounts;
+  page: number;
+  pageSize: number;
+  totalMatching: number;
+  totalPages: number;
 }
 
 export interface VotePayload {
@@ -56,6 +75,8 @@ export interface VotePayload {
   preference: VotePreference;
   aWrong: boolean;
   bWrong: boolean;
+  aWrongTone?: boolean;
+  bWrongTone?: boolean;
   reason?: string;
   sessionId: string;
   playedBoth: boolean;

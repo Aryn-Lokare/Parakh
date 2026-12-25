@@ -44,6 +44,9 @@ seed-failures.json
 /supabase/schema.sql
 /data/
 
+# hallmark audit cache
+/.hallmark/
+
 # vercel
 .vercel
 
