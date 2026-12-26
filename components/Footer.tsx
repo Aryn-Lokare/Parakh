@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+/* Hallmark · dropped "/vote" in Footer · Report stays a footer link only ("For Sarvam & judges") */
 export function Footer() {
   return (
     <footer className="border-t border-rule py-12">
@@ -9,22 +10,17 @@ export function Footer() {
             parakh<span className="text-accent">.</span>
           </div>
           <p className="mt-2 text-sm text-muted">
-            Team Yzon, built for Sarvam’s voice team to reproduce failures before release.
+            Team Yzon, Trip the Voice across Hindi, Marathi, Hinglish, and
+            Marathi-English.
           </p>
         </div>
 
-        <div className="flex items-center gap-6 text-sm text-muted">
-          <Link
-            href="/vote"
-            className="whitespace-nowrap hover:text-ink transition-colors duration-150 active:translate-y-px"
-          >
-            Blind voting
-          </Link>
+        <div className="flex flex-wrap items-center gap-6 text-sm text-muted">
           <Link
             href="/report"
-            className="whitespace-nowrap hover:text-ink transition-colors duration-150 active:translate-y-px"
+            className="whitespace-nowrap text-ink hover:underline underline-offset-4 transition-colors duration-150 active:translate-y-px"
           >
-            Failure report
+            For Sarvam &amp; judges
           </Link>
         </div>
       </div>

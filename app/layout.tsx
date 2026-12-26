@@ -19,9 +19,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "parakh. | Blind voice evaluation for Sarvam",
+  title: "parakh. | Trip the Voice",
   description:
-    "Listen to Sarvam voice clips blind across Marathi, Hindi, Hinglish, and Marathi-English and confirm failures before release.",
+    "Type or speak tricky Indic sentences in Hindi, Marathi, Hinglish, and Marathi-English, listen, and vote on whether the voice slipped.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
