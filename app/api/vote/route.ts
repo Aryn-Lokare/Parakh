@@ -1,11 +1,29 @@
+import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  attachPlayerCookie,
+  getOrCreatePlayer,
+  PLAYER_COOKIE_NAME,
+} from "@/lib/player";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
-import type { VotePayload, VotePreference } from "@/lib/types";
+import type {
+  VisitorVerdict,
+  VotePayload,
+  VotePreference,
+  WrongReasonKey,
+} from "@/lib/types";
 
 const VALID_PREFERENCES = new Set<VotePreference>([
   "a_better",
   "b_better",
   "no_difference",
+]);
+const VALID_VERDICTS = new Set<VisitorVerdict>(["correct", "wrong"]);
+const VALID_WRONG_REASONS = new Set<WrongReasonKey>([
+  "number",
+  "name",
+  "pronunciation",
+  "unfair",
 ]);
 
 export async function POST(request: NextRequest) {
@@ -25,16 +43,183 @@ export async function POST(request: NextRequest) {
 
   if (!body.playedBoth) {
     return NextResponse.json(
-      { error: "Please listen to both Clip A and Clip B before voting." },
+      { error: "Please listen to the full audio before voting." },
       { status: 400 },
     );
   }
 
+  if (!body.sentenceId || !body.clipAId || !body.sessionId) {
+    return NextResponse.json(
+      { error: "Missing required vote fields." },
+      { status: 400 },
+    );
+  }
+
+  const supabase = getSupabaseAdmin();
+
+  let playerId: string | null = null;
+  let newPlayerToken: string | null = null;
+  try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(PLAYER_COOKIE_NAME)?.value;
+    const { player, isNewCookie } = await getOrCreatePlayer(token);
+    playerId = player.id;
+    if (isNewCookie) newPlayerToken = player.cookie_token;
+  } catch {
+    // Graceful fallback if migration isn't run yet
+  }
+
+  const cleanReason = (body.reason ?? "").trim();
+  const isSingleVisitorVote =
+    body.ballotType === "single" || (!body.clipBId && Boolean(body.verdict));
+
+  if (isSingleVisitorVote) {
+    if (!body.verdict || !VALID_VERDICTS.has(body.verdict)) {
+      return NextResponse.json(
+        { error: "Select Said correctly or Something is wrong." },
+        { status: 400 },
+      );
+    }
+
+    const wrongReason =
+      body.verdict === "wrong" &&
+      body.wrongReason &&
+      VALID_WRONG_REASONS.has(body.wrongReason)
+        ? body.wrongReason
+        : null;
+
+    const [{ data: sentence }, { data: clip }] = await Promise.all([
+      supabase
+        .from("sentences")
+        .select("id, source, player_id, status, safety_status")
+        .eq("id", body.sentenceId)
+        .maybeSingle(),
+      supabase
+        .from("clips")
+        .select("id, sentence_id")
+        .eq("id", body.clipAId)
+        .maybeSingle(),
+    ]);
+
+    if (!sentence || !clip || clip.sentence_id !== sentence.id) {
+      return NextResponse.json(
+        { error: "Sentence or clip not found." },
+        { status: 404 },
+      );
+    }
+
+    if (sentence.status !== "public" || sentence.safety_status !== "safe") {
+      return NextResponse.json(
+        { error: "This sentence is not open for public voting." },
+        { status: 400 },
+      );
+    }
+
+    if (playerId && sentence.player_id && sentence.player_id === playerId) {
+      const ownRes = NextResponse.json(
+        { error: "You cannot vote on your own sentence." },
+        { status: 403 },
+      );
+      if (newPlayerToken) attachPlayerCookie(ownRes, newPlayerToken);
+      return ownRes;
+    }
+
+    // Check duplicate by session OR player_id
+    const [{ data: dupSession }, { data: dupPlayer }] = await Promise.all([
+      supabase
+        .from("votes")
+        .select("id")
+        .eq("sentence_id", body.sentenceId)
+        .eq("voter_session_id", body.sessionId)
+        .maybeSingle(),
+      playerId
+        ? supabase
+            .from("votes")
+            .select("id")
+            .eq("sentence_id", body.sentenceId)
+            .eq("player_id", playerId)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+
+    if (dupSession || dupPlayer) {
+      const alreadyRes = NextResponse.json({
+        ok: true,
+        alreadyVoted: true,
+        awardedShots: 0,
+      });
+      if (newPlayerToken) attachPlayerCookie(alreadyRes, newPlayerToken);
+      return alreadyRes;
+    }
+
+    const { error: insertErr } = await supabase.from("votes").insert({
+      sentence_id: body.sentenceId,
+      clip_a_id: body.clipAId,
+      clip_b_id: null,
+      preference: null,
+      a_wrong: body.verdict === "wrong",
+      b_wrong: false,
+      a_wrong_tone: false,
+      b_wrong_tone: false,
+      verdict: body.verdict,
+      wrong_reason: wrongReason,
+      reason: cleanReason ? cleanReason.slice(0, 500) : null,
+      voter_session_id: body.sessionId,
+      player_id: playerId,
+    });
+
+    if (insertErr) {
+      if (insertErr.code === "23505") {
+        const dupRes = NextResponse.json({
+          ok: true,
+          alreadyVoted: true,
+          awardedShots: 0,
+        });
+        if (newPlayerToken) attachPlayerCookie(dupRes, newPlayerToken);
+        return dupRes;
+      }
+      return NextResponse.json({ error: insertErr.message }, { status: 400 });
+    }
+
+    let hidden = false;
+    if (wrongReason === "unfair") {
+      const { data: hideRes } = await supabase.rpc(
+        "maybe_hide_reported_sentence",
+        { p_sentence_id: body.sentenceId },
+      );
+      hidden = Boolean(hideRes);
+    }
+
+    const { data: tripRes } = await supabase.rpc("try_reward_confirmed_trip", {
+      p_sentence_id: body.sentenceId,
+    });
+
+    let awardedShots = 0;
+    let shotsLeft: number | undefined;
+    if (playerId) {
+      const { data: bonusRes } = await supabase.rpc("award_vote_bonus_shot", {
+        p_player_id: playerId,
+      });
+      awardedShots = Number(bonusRes?.awarded_shots ?? 0);
+      if (typeof bonusRes?.shots_left === "number") {
+        shotsLeft = bonusRes.shots_left;
+      }
+    }
+
+    const okRes = NextResponse.json({
+      ok: true,
+      hidden,
+      tripConfirmed: Boolean(tripRes?.confirmed),
+      awardedShots,
+      shotsLeft,
+    });
+    if (newPlayerToken) attachPlayerCookie(okRes, newPlayerToken);
+    return okRes;
+  }
+
+  // Standard 2-clip CSV blind comparison vote
   if (
-    !body.sentenceId ||
-    !body.clipAId ||
     !body.clipBId ||
-    !body.sessionId ||
     !body.preference ||
     !VALID_PREFERENCES.has(body.preference)
   ) {
@@ -46,9 +231,7 @@ export async function POST(request: NextRequest) {
 
   const aWrongTone = Boolean(body.aWrongTone);
   const bWrongTone = Boolean(body.bWrongTone);
-  const cleanReason = (body.reason ?? "").trim();
 
-  const supabase = getSupabaseAdmin();
   const { error } = await supabase.rpc("submit_vote", {
     p_sentence_id: body.sentenceId,
     p_clip_a_id: body.clipAId,
@@ -63,7 +246,6 @@ export async function POST(request: NextRequest) {
   });
 
   if (error) {
-    // Graceful fallback if the 10-arg RPC hasn't been re-applied in Supabase yet
     if (/function .*submit_vote|PGRST202|42883/i.test(error.message)) {
       const toneTags: string[] = [];
       if (aWrongTone) toneTags.push("Clip A wrong tone");
@@ -90,12 +272,35 @@ export async function POST(request: NextRequest) {
           { status: 400 },
         );
       }
-
-      return NextResponse.json({ ok: true });
+    } else {
+      return NextResponse.json({ error: error.message }, { status: 400 });
     }
-
-    return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  return NextResponse.json({ ok: true });
+  let awardedShots = 0;
+  let shotsLeft: number | undefined;
+  if (playerId) {
+    try {
+      await supabase
+        .from("votes")
+        .update({ player_id: playerId })
+        .eq("sentence_id", body.sentenceId)
+        .eq("voter_session_id", body.sessionId)
+        .is("player_id", null);
+
+      const { data: bonusRes } = await supabase.rpc("award_vote_bonus_shot", {
+        p_player_id: playerId,
+      });
+      awardedShots = Number(bonusRes?.awarded_shots ?? 0);
+      if (typeof bonusRes?.shots_left === "number") {
+        shotsLeft = bonusRes.shots_left;
+      }
+    } catch {
+      // Non-fatal if migration isn't run yet
+    }
+  }
+
+  const res = NextResponse.json({ ok: true, awardedShots, shotsLeft });
+  if (newPlayerToken) attachPlayerCookie(res, newPlayerToken);
+  return res;
 }

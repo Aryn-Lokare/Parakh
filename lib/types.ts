@@ -4,6 +4,10 @@ export type VoiceModelKey = "v4_pro" | "v4_flash";
 
 export type VotePreference = "a_better" | "b_better" | "no_difference";
 
+export type VisitorVerdict = "correct" | "wrong";
+
+export type WrongReasonKey = "number" | "name" | "pronunciation" | "unfair";
+
 export interface LanguageOption {
   key: LanguageKey;
   label: string;
@@ -43,12 +47,15 @@ export interface BlindClip {
 }
 
 export interface BlindBallot {
+  ballotType?: "pair" | "single";
+  source?: "csv" | "user" | "visitor";
   sentenceId: string;
   text: string;
   language: LanguageKey;
   category?: string;
+  authorNickname?: string | null;
   clipA: BlindClip;
-  clipB: BlindClip;
+  clipB: BlindClip | null;
   remainingCount: number;
   totalRows: number;
   alreadyVoted?: boolean;
@@ -69,17 +76,36 @@ export interface BallotFeedResponse {
 }
 
 export interface VotePayload {
+  ballotType?: "pair" | "single";
   sentenceId: string;
   clipAId: string;
-  clipBId: string;
-  preference: VotePreference;
-  aWrong: boolean;
-  bWrong: boolean;
+  clipBId?: string | null;
+  preference?: VotePreference;
+  verdict?: VisitorVerdict;
+  wrongReason?: WrongReasonKey | null;
+  aWrong?: boolean;
+  bWrong?: boolean;
   aWrongTone?: boolean;
   bWrongTone?: boolean;
   reason?: string;
   sessionId: string;
   playedBoth: boolean;
+}
+
+export interface LeaderboardEntry {
+  playerId: string;
+  nickname: string;
+  confirmedTrips: number;
+  pendingCount: number;
+  submissionsCount: number;
+  isCurrentPlayer?: boolean;
+}
+
+export interface LeaderboardResponse {
+  configured: boolean;
+  migrationNeeded?: boolean;
+  entries: LeaderboardEntry[];
+  currentPlayer: LeaderboardEntry | null;
 }
 
 export interface LanguageReportRow {

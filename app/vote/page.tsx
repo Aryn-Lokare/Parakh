@@ -21,11 +21,11 @@ export default function VotePage({
       <div className="max-w-[760px]">
         <h1 className="font-display font-normal text-[length:var(--text-display-s)] leading-[1.06] tracking-[var(--tracking-display)] text-ink">
           Blind voting.{" "}
-          <span className="text-muted">Compare both clips before deciding</span>
+          <span className="text-muted">Judge clips after listening</span>
         </h1>
         <p className="mt-3 text-base text-muted">
-          Model names stay hidden until after submission, and both clips must
-          finish playing.
+          Player sentences appear first, followed by blind clip pairs. Model
+          names stay hidden and every clip must finish playing.
         </p>
       </div>
 

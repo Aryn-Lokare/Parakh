@@ -31,6 +31,9 @@ export function Navbar() {
           <Link href="/vote" className={linkClass("/vote")}>
             Vote
           </Link>
+          <Link href="/leaderboard" className={linkClass("/leaderboard")}>
+            Leaderboard
+          </Link>
           <Link href="/report" className={linkClass("/report")}>
             Report
           </Link>

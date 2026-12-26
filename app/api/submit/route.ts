@@ -8,8 +8,10 @@ import {
 import {
   attachPlayerCookie,
   getOrCreatePlayer,
+  hashRequestIp,
   PLAYER_COOKIE_NAME,
 } from "@/lib/player";
+import { checkTextSafety } from "@/lib/safety";
 import { checkWithSaaras, synthesizeSpeech } from "@/lib/sarvam";
 import {
   getClipPublicUrl,
@@ -65,29 +67,31 @@ export async function POST(request: NextRequest) {
 
   const { player, isNewCookie } = playerState;
 
-  // Check for existing visitor duplicate (same language + normalized text)
-  const { data: existingDup } = await supabase
+  // Check duplicate (ignore case, whitespace, punctuation) without spending a shot
+  const { data: existingDups } = await supabase
     .from("sentences")
     .select(
-      "id, text, language, status, clips(id, audio_path, saaras_transcript, saaras_flagged)",
+      "id, player_id, text, language, status, clips(id, audio_path, saaras_transcript, saaras_flagged)",
     )
     .eq("language", language)
     .eq("normalized_text", normalizedText)
     .eq("source", "visitor")
-    .neq("status", "rejected")
-    .limit(1)
-    .maybeSingle();
+    .in("status", ["public", "review"])
+    .limit(5);
 
-  if (existingDup) {
-    const clip = Array.isArray(existingDup.clips) ? existingDup.clips[0] : null;
+  const visibleDup = (existingDups ?? []).find(
+    (row) => row.status === "public" || row.player_id === player.id,
+  );
+  if (visibleDup) {
+    const clip = Array.isArray(visibleDup.clips) ? visibleDup.clips[0] : null;
     if (clip) {
       const dupRes = NextResponse.json({
         ok: true,
         duplicate: true,
-        sentenceId: existingDup.id,
-        text: existingDup.text,
-        language: existingDup.language,
-        status: existingDup.status,
+        sentenceId: visibleDup.id,
+        text: visibleDup.text,
+        language: visibleDup.language,
+        status: visibleDup.status,
         audioUrl: getClipPublicUrl(clip.audio_path),
         saarasTranscript: clip.saaras_transcript ?? null,
         saarasFlagged: clip.saaras_flagged ?? false,
@@ -98,8 +102,89 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // Reserve 1 shot + daily cap atomically before calling TTS
+  // Pre-check player shots and daily cap before calling LLM/TTS
+  if (player.shots <= 0) {
+    const errRes = NextResponse.json(
+      {
+        error: "You are out of shots. Vote on 5 sentences to earn 1 more shot.",
+        code: "no_shots_left",
+        shotsLeft: 0,
+      },
+      { status: 429 },
+    );
+    if (isNewCookie) attachPlayerCookie(errRes, player.cookie_token);
+    return errRes;
+  }
+
   const dailyCap = Math.max(1, Number(process.env.DAILY_GENERATION_CAP) || 500);
+  const today = new Date().toISOString().slice(0, 10);
+  const { data: dailyRow } = await supabase
+    .from("daily_usage")
+    .select("generations_count")
+    .eq("usage_date", today)
+    .maybeSingle();
+
+  if ((dailyRow?.generations_count ?? 0) >= dailyCap) {
+    const errRes = NextResponse.json(
+      {
+        error:
+          "New shots tomorrow. Today’s generation limit has been reached, and voting stays open.",
+        code: "daily_cap_reached",
+        shotsLeft: player.shots,
+      },
+      { status: 429 },
+    );
+    if (isNewCookie) attachPlayerCookie(errRes, player.cookie_token);
+    return errRes;
+  }
+
+  // Rate limit: 5/hour per player, 25/hour per hashed IP
+  const ipHash = hashRequestIp(request);
+  const { data: rateData, error: rateErr } = await supabase.rpc(
+    "check_and_record_rate_limit",
+    {
+      p_player_id: player.id,
+      p_ip_hash: ipHash,
+      p_player_limit: 5,
+      p_ip_limit: 25,
+    },
+  );
+
+  if (rateErr) {
+    return NextResponse.json({ error: rateErr.message }, { status: 500 });
+  }
+
+  if (!rateData?.ok) {
+    const reason = rateData?.reason;
+    const message =
+      reason === "player_rate_limit"
+        ? "Hourly limit reached (5 sentences per hour). Keep voting while you wait, and try again soon."
+        : "Too many submissions from this network right now. Please try again in a little while.";
+    const rateRes = NextResponse.json(
+      { error: message, code: reason, shotsLeft: player.shots },
+      { status: 429 },
+    );
+    if (isNewCookie) attachPlayerCookie(rateRes, player.cookie_token);
+    return rateRes;
+  }
+
+  // Safety check with sarvam-105b before spending a shot or calling TTS
+  const safety = await checkTextSafety(text);
+  if (safety.verdict === "unsafe") {
+    const unsafeRes = NextResponse.json(
+      {
+        error:
+          "That sentence cannot be generated because it contains unsafe language or personal details. No shot was spent.",
+        code: "unsafe_content",
+        shotsLeft: player.shots,
+      },
+      { status: 400 },
+    );
+    if (isNewCookie) attachPlayerCookie(unsafeRes, player.cookie_token);
+    return unsafeRes;
+  }
+
+  // Reserve 1 shot + daily cap atomically before calling TTS
   const { data: reserveData, error: reserveErr } = await supabase.rpc(
     "reserve_shot_and_cap",
     {
@@ -126,11 +211,15 @@ export async function POST(request: NextRequest) {
     return errRes;
   }
 
-  const shotsLeft = Number(reserveData.shots_left ?? Math.max(0, player.shots - 1));
+  const shotsLeft = Number(
+    reserveData.shots_left ?? Math.max(0, player.shots - 1),
+  );
+  const sentenceStatus = safety.verdict === "safe" ? "public" : "review";
+  const safetyStatus = safety.verdict === "safe" ? "safe" : "unsure";
+  const approvedForVoting = safety.verdict === "safe";
   let createdSentenceId: string | null = null;
 
   try {
-    // Uses SARVAM_TTS_MODEL_PRO and SARVAM_TTS_SPEAKER_PRO from .env.local
     const { audioBuffer, speaker } = await synthesizeSpeech({
       text,
       language,
@@ -147,9 +236,9 @@ export async function POST(request: NextRequest) {
         source: "visitor",
         player_id: player.id,
         author_nickname: player.nickname,
-        safety_status: "safe",
-        status: "public",
-        is_approved_for_voting: true,
+        safety_status: safetyStatus,
+        status: sentenceStatus,
+        is_approved_for_voting: approvedForVoting,
       })
       .select("id")
       .single();
@@ -186,7 +275,7 @@ export async function POST(request: NextRequest) {
       saarasTranscript = stt.transcript;
       saarasFlagged = stt.flagged;
     } catch {
-      // Non-fatal in Phase 1: clip still plays even if Saaras check times out
+      // Non-fatal: clip still plays if Saaras STT check times out
     }
 
     const { error: clipErr } = await supabase.from("clips").insert({
@@ -209,7 +298,8 @@ export async function POST(request: NextRequest) {
       sentenceId: createdSentenceId,
       text,
       language,
-      status: "public",
+      status: sentenceStatus,
+      safetyStatus,
       audioUrl: getClipPublicUrl(audioPath),
       saarasTranscript,
       saarasFlagged,
@@ -224,7 +314,9 @@ export async function POST(request: NextRequest) {
     await supabase.rpc("refund_shot_and_cap", { p_player_id: player.id });
 
     const message =
-      err instanceof Error ? err.message : "Voice generation failed. Shot refunded.";
+      err instanceof Error
+        ? err.message
+        : "Voice generation failed. Shot refunded.";
     const failRes = NextResponse.json(
       { error: message, shotsLeft: player.shots },
       { status: 500 },

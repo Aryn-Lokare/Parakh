@@ -1,8 +1,17 @@
-import { randomUUID } from "node:crypto";
-import type { NextResponse } from "next/server";
+import { createHash, randomUUID } from "node:crypto";
+import type { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "./supabase";
 
 export const PLAYER_COOKIE_NAME = "parakh_player_token";
+
+export function hashRequestIp(request: NextRequest): string {
+  const forwarded = request.headers.get("x-forwarded-for");
+  const firstIp = forwarded?.split(",")[0]?.trim();
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  const rawIp = firstIp || realIp || "local-unknown";
+  const salt = process.env.SUPABASE_SERVICE_ROLE_KEY?.slice(0, 12) || "parakh";
+  return createHash("sha256").update(`${salt}:${rawIp}`).digest("hex").slice(0, 32);
+}
 
 export interface PlayerRecord {
   id: string;

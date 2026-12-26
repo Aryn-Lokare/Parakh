@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
+import { cookies } from "next/headers";
 import { connection, NextResponse, type NextRequest } from "next/server";
 import { getCsvCategoryMap } from "@/lib/csv-categories";
+import {
+  attachPlayerCookie,
+  getOrCreatePlayer,
+  PLAYER_COOKIE_NAME,
+} from "@/lib/player";
 import {
   getClipPublicUrl,
   getSupabaseAdmin,
@@ -29,6 +35,10 @@ interface DbSentenceRow {
   text: string;
   language: LanguageKey;
   category?: string | null;
+  source?: "csv" | "user" | "visitor";
+  status?: string;
+  player_id?: string | null;
+  author_nickname?: string | null;
   created_at: string;
   clips: DbClipRow[];
 }
@@ -79,74 +89,62 @@ export async function GET(request: NextRequest) {
 
   const supabase = getSupabaseAdmin();
 
-  const [hindiRes, marathiRes, hinglishRes, mrEnRes, votedRes] =
-    await Promise.all([
-      supabase
-        .from("sentences")
-        .select("*", { count: "exact", head: true })
-        .eq("language", "hindi")
-        .eq("safety_status", "safe")
-        .eq("is_approved_for_voting", true),
-      supabase
-        .from("sentences")
-        .select("*", { count: "exact", head: true })
-        .eq("language", "marathi")
-        .eq("safety_status", "safe")
-        .eq("is_approved_for_voting", true),
-      supabase
-        .from("sentences")
-        .select("*", { count: "exact", head: true })
-        .eq("language", "hinglish")
-        .eq("safety_status", "safe")
-        .eq("is_approved_for_voting", true),
-      supabase
-        .from("sentences")
-        .select("*", { count: "exact", head: true })
-        .eq("language", "marathi_english")
-        .eq("safety_status", "safe")
-        .eq("is_approved_for_voting", true),
-      supabase
+  let currentPlayerId: string | null = null;
+  let newPlayerToken: string | null = null;
+  try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(PLAYER_COOKIE_NAME)?.value;
+    const { player, isNewCookie } = await getOrCreatePlayer(token);
+    currentPlayerId = player.id;
+    if (isNewCookie) newPlayerToken = player.cookie_token;
+  } catch {
+    // Graceful fallback if players table isn't migrated yet
+  }
+
+  const votedQuerySession = supabase
+    .from("votes")
+    .select("sentence_id")
+    .eq("voter_session_id", sessionId);
+
+  const votedQueryPlayer = currentPlayerId
+    ? supabase
         .from("votes")
         .select("sentence_id")
-        .eq("voter_session_id", sessionId),
-    ]);
+        .eq("player_id", currentPlayerId)
+    : null;
 
-  const counts: LanguageCounts = {
-    hindi: hindiRes.count ?? 0,
-    marathi: marathiRes.count ?? 0,
-    hinglish: hinglishRes.count ?? 0,
-    marathi_english: mrEnRes.count ?? 0,
-    all:
-      (hindiRes.count ?? 0) +
-      (marathiRes.count ?? 0) +
-      (hinglishRes.count ?? 0) +
-      (mrEnRes.count ?? 0),
-  };
+  const buildRowsQuery = (withGameCols: boolean, includeCategory: boolean) => {
+    const baseCols = includeCategory
+      ? "id, text, language, category, source, created_at"
+      : "id, text, language, source, created_at";
+    const cols = withGameCols
+      ? `${baseCols}, status, player_id, author_nickname, clips(id, model, audio_path, saaras_flagged, saaras_transcript)`
+      : `${baseCols}, clips(id, model, audio_path, saaras_flagged, saaras_transcript)`;
 
-  const votedIds = new Set(
-    (votedRes.data ?? []).map((v) => v.sentence_id as string),
-  );
-
-  const buildRowsQuery = (includeCategory: boolean) => {
-    const cols = includeCategory
-      ? "id, text, language, category, created_at, clips(id, model, audio_path, saaras_flagged, saaras_transcript)"
-      : "id, text, language, created_at, clips(id, model, audio_path, saaras_flagged, saaras_transcript)";
-    let q = supabase
+    return supabase
       .from("sentences")
       .select(cols)
       .eq("safety_status", "safe")
       .eq("is_approved_for_voting", true)
       .order("created_at", { ascending: false })
       .range(0, 1499);
-    if (languageFilter !== "all") {
-      q = q.eq("language", languageFilter);
-    }
-    return q;
   };
 
-  let { data: rows, error: rowsErr } = await buildRowsQuery(true);
+  const [initialRowsRes, votedSessionRes, initialVotedPlayerRes] =
+    await Promise.all([
+      buildRowsQuery(true, true),
+      votedQuerySession,
+      votedQueryPlayer ?? Promise.resolve({ data: [], error: null }),
+    ]);
+
+  let { data: rows, error: rowsErr } = initialRowsRes;
+  let votedPlayerRes = initialVotedPlayerRes;
+
+  if (rowsErr && /status|player_id/i.test(rowsErr.message)) {
+    ({ data: rows, error: rowsErr } = await buildRowsQuery(false, true));
+  }
   if (rowsErr && /category/i.test(rowsErr.message)) {
-    ({ data: rows, error: rowsErr } = await buildRowsQuery(false));
+    ({ data: rows, error: rowsErr } = await buildRowsQuery(false, false));
   }
 
   if (rowsErr) {
@@ -156,9 +154,21 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  if (votedPlayerRes.error && /player_id/i.test(votedPlayerRes.error.message)) {
+    votedPlayerRes = { data: [], error: null };
+  }
+
+  const votedIds = new Set<string>();
+  for (const v of votedSessionRes.data ?? []) {
+    votedIds.add(v.sentence_id as string);
+  }
+  for (const v of votedPlayerRes.data ?? []) {
+    votedIds.add(v.sentence_id as string);
+  }
+
   const csvCategories = getCsvCategoryMap();
 
-  const resolvedRows = ((rows ?? []) as unknown as DbSentenceRow[])
+  const eligibleRows = ((rows ?? []) as unknown as DbSentenceRow[])
     .map((row) => {
       const dbCat = row.category?.trim().toLowerCase();
       const category =
@@ -169,32 +179,82 @@ export async function GET(request: NextRequest) {
       return { ...row, category };
     })
     .filter((s) => {
+      if (s.status && s.status !== "public") return false;
+      if (s.source === "visitor") {
+        // Nobody votes on their own sentence
+        if (currentPlayerId && s.player_id === currentPlayerId) return false;
+        return Boolean(s.clips?.length);
+      }
       const hasPro = s.clips?.some((c) => c.model === "v4_pro");
       const hasFlash = s.clips?.some((c) => c.model === "v4_flash");
-      if (!hasPro || !hasFlash) return false;
-      if (onlyFlagged && !s.clips.some((c) => c.saaras_flagged)) return false;
-      if (onlyUnvoted && votedIds.has(s.id)) return false;
-      if (onlyEmotion && s.category !== "emotion") return false;
-      return true;
+      return hasPro && hasFlash;
     });
 
-  resolvedRows.sort((a, b) => {
+  const counts: LanguageCounts = {
+    all: eligibleRows.length,
+    hindi: eligibleRows.filter((r) => r.language === "hindi").length,
+    marathi: eligibleRows.filter((r) => r.language === "marathi").length,
+    hinglish: eligibleRows.filter((r) => r.language === "hinglish").length,
+    marathi_english: eligibleRows.filter((r) => r.language === "marathi_english")
+      .length,
+  };
+
+  const filteredRows = eligibleRows.filter((s) => {
+    if (languageFilter !== "all" && s.language !== languageFilter) return false;
+    if (onlyFlagged && !s.clips.some((c) => c.saaras_flagged)) return false;
+    if (onlyUnvoted && votedIds.has(s.id)) return false;
+    if (onlyEmotion && s.category !== "emotion") return false;
+    return true;
+  });
+
+  // Render unvoted first, visitor sentences before CSV pairs, then Saaras-flagged, then newest
+  filteredRows.sort((a, b) => {
     const aVoted = votedIds.has(a.id) ? 1 : 0;
     const bVoted = votedIds.has(b.id) ? 1 : 0;
     if (aVoted !== bVoted) return aVoted - bVoted;
 
+    const aVisitor = a.source === "visitor" ? 0 : 1;
+    const bVisitor = b.source === "visitor" ? 0 : 1;
+    if (aVisitor !== bVisitor) return aVisitor - bVisitor;
+
     const aFlagged = a.clips.some((c) => c.saaras_flagged) ? 0 : 1;
     const bFlagged = b.clips.some((c) => c.saaras_flagged) ? 0 : 1;
-    return aFlagged - bFlagged;
+    if (aFlagged !== bFlagged) return aFlagged - bFlagged;
+
+    return b.created_at.localeCompare(a.created_at);
   });
 
-  const totalMatching = resolvedRows.length;
+  const totalMatching = filteredRows.length;
   const totalPages = Math.max(1, Math.ceil(totalMatching / pageSize));
   const safePage = Math.min(page, totalPages);
   const start = (safePage - 1) * pageSize;
-  const pageSlice = resolvedRows.slice(start, start + pageSize);
+  const pageSlice = filteredRows.slice(start, start + pageSize);
 
   const items: BlindBallot[] = pageSlice.map((row) => {
+    if (row.source === "visitor") {
+      const clip =
+        row.clips.find((c) => c.model === "v4_pro") ?? row.clips[0];
+      return {
+        ballotType: "single",
+        source: "visitor",
+        sentenceId: row.id,
+        text: row.text,
+        language: row.language,
+        category: row.category,
+        authorNickname: row.author_nickname ?? "Player",
+        clipA: {
+          id: clip.id,
+          url: getClipPublicUrl(clip.audio_path),
+          saarasFlagged: clip.saaras_flagged,
+          saarasTranscript: clip.saaras_transcript,
+        },
+        clipB: null,
+        remainingCount: totalMatching,
+        totalRows: counts.all,
+        alreadyVoted: votedIds.has(row.id),
+      };
+    }
+
     const proClip = row.clips.find((c) => c.model === "v4_pro")!;
     const flashClip = row.clips.find((c) => c.model === "v4_flash")!;
     const flip = shouldFlipOrder(row.id, sessionId);
@@ -202,6 +262,8 @@ export async function GET(request: NextRequest) {
     const second = flip ? flashClip : proClip;
 
     return {
+      ballotType: "pair",
+      source: row.source ?? "csv",
       sentenceId: row.id,
       text: row.text,
       language: row.language,
@@ -224,7 +286,7 @@ export async function GET(request: NextRequest) {
     };
   });
 
-  return NextResponse.json(
+  const res = NextResponse.json(
     {
       configured: true,
       items,
@@ -236,4 +298,9 @@ export async function GET(request: NextRequest) {
     },
     { headers: { "Cache-Control": "no-store" } },
   );
+
+  if (newPlayerToken) {
+    attachPlayerCookie(res, newPlayerToken);
+  }
+  return res;
 }

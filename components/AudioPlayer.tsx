@@ -39,6 +39,21 @@ export function AudioPlayer({
       return;
     }
 
+    setLoadError(false);
+    try {
+      await el.play();
+      setIsPlaying(true);
+    } catch {
+      setLoadError(true);
+      setIsPlaying(false);
+    }
+  };
+
+  const handleRetry = async () => {
+    const el = audioRef.current;
+    if (!el) return;
+    setLoadError(false);
+    el.load();
     try {
       await el.play();
       setIsPlaying(true);
@@ -111,14 +126,24 @@ export function AudioPlayer({
               style={{ transform: `scaleX(${progress / 100})` }}
             />
           </div>
-          <div className="mt-1.5 flex items-center justify-between text-xs text-muted">
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted">
             <span className="num">
               {loadError
                 ? "Audio failed to load"
                 : `${formatSeconds(currentTime)} / ${formatSeconds(duration)}`}
             </span>
-            {hasFinished && (
-              <span className="text-ink font-medium">Played</span>
+            {loadError ? (
+              <button
+                type="button"
+                onClick={handleRetry}
+                className="text-accent hover:underline font-medium cursor-pointer"
+              >
+                Retry audio
+              </button>
+            ) : (
+              hasFinished && (
+                <span className="text-ink font-medium">Played</span>
+              )
             )}
           </div>
         </div>

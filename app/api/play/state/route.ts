@@ -39,24 +39,61 @@ export async function GET() {
       supabase
         .from("sentences")
         .select(
-          "id, text, language, status, created_at, clips(id, audio_path, saaras_transcript, saaras_flagged)",
+          "id, text, language, status, trip_rewarded, created_at, clips(id, audio_path, saaras_transcript, saaras_flagged)",
         )
         .eq("player_id", player.id)
         .eq("source", "visitor")
         .order("created_at", { ascending: false })
-        .limit(5),
+        .limit(8),
     ]);
+
+    const recentIds = (recentRows ?? []).map((r) => r.id as string);
+    const { data: voteRows } =
+      recentIds.length > 0
+        ? await supabase
+            .from("votes")
+            .select("sentence_id, player_id, verdict")
+            .in("sentence_id", recentIds)
+            .in("verdict", ["correct", "wrong"])
+        : { data: [] };
+
+    const voteStats = new Map<string, { total: number; wrong: number }>();
+    for (const v of voteRows ?? []) {
+      if (v.player_id && v.player_id === player.id) continue;
+      const sid = v.sentence_id as string;
+      const entry = voteStats.get(sid) ?? { total: 0, wrong: 0 };
+      entry.total += 1;
+      if (v.verdict === "wrong") entry.wrong += 1;
+      voteStats.set(sid, entry);
+    }
 
     const usedToday = dailyRow?.generations_count ?? 0;
     const dailyCapReached = usedToday >= dailyCap;
 
     const recentSubmissions = (recentRows ?? []).map((row) => {
       const clip = Array.isArray(row.clips) ? row.clips[0] : null;
+      const stats = voteStats.get(row.id as string) ?? { total: 0, wrong: 0 };
+      let outcome = "Pending";
+      if (row.status === "review") {
+        outcome = "Waiting for review (private)";
+      } else if (row.status === "hidden") {
+        outcome = "Hidden after reports";
+      } else if (row.status === "rejected") {
+        outcome = "Rejected";
+      } else if (stats.total >= 3 && stats.wrong > stats.total / 2) {
+        outcome = "Confirmed trip (+3 shots)";
+      } else if (stats.total >= 3) {
+        outcome = "Held up (voice got it right)";
+      } else {
+        outcome = `Pending (${stats.total}/3 votes)`;
+      }
+
       return {
         sentenceId: row.id,
         text: row.text,
         language: row.language,
         status: row.status,
+        outcome,
         audioUrl: clip ? getClipPublicUrl(clip.audio_path) : null,
         saarasTranscript: clip?.saaras_transcript ?? null,
         saarasFlagged: clip?.saaras_flagged ?? false,
@@ -85,9 +122,10 @@ export async function GET() {
     return res;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    const migrationNeeded = /players|daily_usage|normalized_text|PGRST205|42P01/i.test(
-      msg,
-    );
+    const migrationNeeded =
+      /players|daily_usage|normalized_text|submission_rate_limits|PGRST205|42P01/i.test(
+        msg,
+      );
     return NextResponse.json(
       {
         configured: true,

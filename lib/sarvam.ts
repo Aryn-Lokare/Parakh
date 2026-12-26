@@ -58,6 +58,13 @@ export function getVoiceConfig(variant: VoiceModelKey): {
   };
 }
 
+function isTransientSarvamError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /429|rate.?limit|timeout|timed out|503|502|ECONNRESET|ETIMEDOUT|abort/i.test(
+    msg,
+  );
+}
+
 export async function synthesizeSpeech(params: {
   text: string;
   language: LanguageKey;
@@ -66,23 +73,50 @@ export async function synthesizeSpeech(params: {
   const client = getSarvamClient();
   const { model, speaker } = getVoiceConfig(params.variant);
 
-  const response = await client.textToSpeech.convert({
-    text: params.text,
-    language_code: LANGUAGE_TO_BCP47[params.language],
-    model,
-    speaker,
-    output_audio_codec: "wav",
-  });
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await client.textToSpeech.convert(
+        {
+          text: params.text,
+          language_code: LANGUAGE_TO_BCP47[params.language],
+          model,
+          speaker,
+          output_audio_codec: "wav",
+        },
+        {
+          timeoutInSeconds: 20,
+          maxRetries: 0,
+        },
+      );
 
-  const base64Audio = response.audios?.[0];
-  if (!base64Audio) {
-    throw new Error(`Sarvam TTS returned empty audio for ${params.variant}`);
+      const base64Audio = response.audios?.[0];
+      if (!base64Audio) {
+        throw new Error(`Sarvam TTS returned empty audio for ${params.variant}`);
+      }
+
+      return {
+        audioBuffer: Buffer.from(base64Audio, "base64"),
+        speaker,
+      };
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 0 && isTransientSarvamError(err)) {
+        await new Promise((r) => setTimeout(r, 800));
+        continue;
+      }
+      break;
+    }
   }
 
-  return {
-    audioBuffer: Buffer.from(base64Audio, "base64"),
-    speaker,
-  };
+  if (isTransientSarvamError(lastErr)) {
+    throw new Error(
+      "Voice generator is busy or timed out after retrying. Your shot was refunded — please try again.",
+    );
+  }
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error("Voice generation failed. Your shot was refunded.");
 }
 
 function levenshteinDistance(a: string, b: string): number {

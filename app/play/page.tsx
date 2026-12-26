@@ -11,6 +11,7 @@ interface SubmissionResult {
   text: string;
   language: LanguageKey;
   status: string;
+  outcome?: string;
   audioUrl: string | null;
   saarasTranscript: string | null;
   saarasFlagged: boolean;
@@ -119,6 +120,10 @@ export default function PlayPage() {
         text: data.text,
         language: data.language,
         status: data.status,
+        outcome:
+          data.status === "review"
+            ? "Waiting for review (private)"
+            : "Pending (0/3 votes)",
         audioUrl: data.audioUrl,
         saarasTranscript: data.saarasTranscript ?? null,
         saarasFlagged: Boolean(data.saarasFlagged),
@@ -240,10 +245,12 @@ export default function PlayPage() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <span className="text-xs text-muted">
                   {dailyCapReached
-                    ? "Daily generation cap reached; voting on /vote stays open."
-                    : wordCount < 3
-                      ? "Write at least 3 words to generate."
-                      : "Generates one voice clip and saves it for review."}
+                    ? "New shots tomorrow. Voting on /vote stays open."
+                    : shots <= 0
+                      ? "Out of shots. Vote on 5 sentences in /vote to earn 1 more shot."
+                      : wordCount < 3
+                        ? "Write at least 3 words to generate."
+                        : "Runs safety check, then generates one voice clip."}
                 </span>
 
                 <button
@@ -290,6 +297,13 @@ export default function PlayPage() {
               </p>
             )}
 
+            {latestResult.status === "review" && (
+              <p className="text-sm text-muted">
+                Held for quick review. You can hear it now, and it stays private
+                until approved.
+              </p>
+            )}
+
             {latestResult.saarasTranscript && (
               <div className="rounded-[var(--radius-well)] bg-paper-2 p-4 space-y-1">
                 <div className="flex items-center justify-between gap-2">
@@ -328,7 +342,7 @@ export default function PlayPage() {
                 >
                   <div className="flex items-center justify-between gap-2 text-xs text-muted">
                     <span>{LANGUAGE_LABELS[item.language]}</span>
-                    <span>Status: {item.status}</span>
+                    <span>{item.outcome ?? `Status: ${item.status}`}</span>
                   </div>
                   <p className="text-base text-ink break-words">{item.text}</p>
                   {item.audioUrl && (
