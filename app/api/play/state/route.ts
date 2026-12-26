@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { connection, NextResponse } from "next/server";
+import { getTodayDailyChallenge } from "@/lib/daily-challenge";
 import {
   attachPlayerCookie,
   getOrCreatePlayer,
@@ -30,22 +31,27 @@ export async function GET() {
     const dailyCap = Math.max(1, Number(process.env.DAILY_GENERATION_CAP) || 500);
     const today = new Date().toISOString().slice(0, 10);
 
-    const [{ data: dailyRow }, { data: recentRows }] = await Promise.all([
-      supabase
-        .from("daily_usage")
-        .select("generations_count")
-        .eq("usage_date", today)
-        .maybeSingle(),
-      supabase
-        .from("sentences")
-        .select(
-          "id, text, language, status, trip_rewarded, created_at, clips(id, audio_path, saaras_transcript, saaras_flagged)",
-        )
-        .eq("player_id", player.id)
-        .eq("source", "visitor")
-        .order("created_at", { ascending: false })
-        .limit(8),
-    ]);
+    const [{ data: dailyRow }, { data: recentRows }, { count: totalPlayerVotes }] =
+      await Promise.all([
+        supabase
+          .from("daily_usage")
+          .select("generations_count")
+          .eq("usage_date", today)
+          .maybeSingle(),
+        supabase
+          .from("sentences")
+          .select(
+            "id, text, language, status, trip_rewarded, is_daily_challenge, created_at, clips(id, audio_path, saaras_transcript, saaras_flagged)",
+          )
+          .eq("player_id", player.id)
+          .eq("source", "visitor")
+          .order("created_at", { ascending: false })
+          .limit(8),
+        supabase
+          .from("votes")
+          .select("*", { count: "exact", head: true })
+          .eq("player_id", player.id),
+      ]);
 
     const recentIds = (recentRows ?? []).map((r) => r.id as string);
     const { data: voteRows } =
@@ -69,6 +75,7 @@ export async function GET() {
 
     const usedToday = dailyRow?.generations_count ?? 0;
     const dailyCapReached = usedToday >= dailyCap;
+    const voteCount = totalPlayerVotes ?? 0;
 
     const recentSubmissions = (recentRows ?? []).map((row) => {
       const clip = Array.isArray(row.clips) ? row.clips[0] : null;
@@ -93,6 +100,7 @@ export async function GET() {
         text: row.text,
         language: row.language,
         status: row.status,
+        isDailyChallenge: Boolean(row.is_daily_challenge),
         outcome,
         audioUrl: clip ? getClipPublicUrl(clip.audio_path) : null,
         saarasTranscript: clip?.saaras_transcript ?? null,
@@ -109,8 +117,13 @@ export async function GET() {
           nickname: player.nickname,
           shots: player.shots,
           languages: player.languages,
+          onboardingDone: player.onboarding_done,
+          totalVotes: voteCount,
+          votesTowardNextShot: voteCount % 5,
         },
         dailyCapReached,
+        dailyRemaining: Math.max(0, dailyCap - usedToday),
+        dailyChallenge: getTodayDailyChallenge(),
         recentSubmissions,
       },
       { headers: { "Cache-Control": "no-store" } },

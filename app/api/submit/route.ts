@@ -31,9 +31,13 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let body: { text?: string; language?: string };
+  let body: { text?: string; language?: string; isDailyChallenge?: boolean };
   try {
-    body = (await request.json()) as { text?: string; language?: string };
+    body = (await request.json()) as {
+      text?: string;
+      language?: string;
+      isDailyChallenge?: boolean;
+    };
   } catch {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
@@ -239,6 +243,7 @@ export async function POST(request: NextRequest) {
         safety_status: safetyStatus,
         status: sentenceStatus,
         is_approved_for_voting: approvedForVoting,
+        is_daily_challenge: Boolean(body.isDailyChallenge),
       })
       .select("id")
       .single();

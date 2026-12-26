@@ -20,6 +20,7 @@ export interface PlayerRecord {
   languages: string[];
   shots: number;
   last_bonus_vote_milestone: number;
+  onboarding_done: boolean;
 }
 
 export async function getOrCreatePlayer(existingToken?: string | null): Promise<{
@@ -29,32 +30,81 @@ export async function getOrCreatePlayer(existingToken?: string | null): Promise<
   const supabase = getSupabaseAdmin();
   const cleanToken = existingToken?.trim();
 
+  const selectWithOnboarding =
+    "id, cookie_token, nickname, languages, shots, last_bonus_vote_milestone, onboarding_done";
+  const selectLegacy =
+    "id, cookie_token, nickname, languages, shots, last_bonus_vote_milestone";
+
   if (cleanToken && cleanToken.length >= 16) {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("players")
-      .select("id, cookie_token, nickname, languages, shots, last_bonus_vote_milestone")
+      .select(selectWithOnboarding)
       .eq("cookie_token", cleanToken)
       .maybeSingle();
+
+    if (error && /onboarding_done/i.test(error.message)) {
+      const legacy = await supabase
+        .from("players")
+        .select(selectLegacy)
+        .eq("cookie_token", cleanToken)
+        .maybeSingle();
+      error = legacy.error;
+      data = legacy.data
+        ? {
+            ...legacy.data,
+            onboarding_done:
+              Array.isArray(legacy.data.languages) &&
+              legacy.data.languages.length > 0,
+          }
+        : null;
+    }
 
     if (error) {
       throw new Error(error.message);
     }
     if (data) {
-      return { player: data as PlayerRecord, isNewCookie: false };
+      return {
+        player: {
+          ...(data as Omit<PlayerRecord, "onboarding_done">),
+          onboarding_done: Boolean(
+            (data as { onboarding_done?: boolean }).onboarding_done ||
+              (Array.isArray(data.languages) && data.languages.length > 0),
+          ),
+        },
+        isNewCookie: false,
+      };
     }
   }
 
   const newToken = randomUUID();
-  const { data: created, error: createErr } = await supabase
+  let { data: created, error: createErr } = await supabase
     .from("players")
     .insert({
       cookie_token: newToken,
       nickname: "Player",
       languages: [],
       shots: 5,
+      onboarding_done: false,
     })
-    .select("id, cookie_token, nickname, languages, shots, last_bonus_vote_milestone")
+    .select(selectWithOnboarding)
     .single();
+
+  if (createErr && /onboarding_done/i.test(createErr.message)) {
+    const legacyCreate = await supabase
+      .from("players")
+      .insert({
+        cookie_token: newToken,
+        nickname: "Player",
+        languages: [],
+        shots: 5,
+      })
+      .select(selectLegacy)
+      .single();
+    createErr = legacyCreate.error;
+    created = legacyCreate.data
+      ? { ...legacyCreate.data, onboarding_done: false }
+      : null;
+  }
 
   if (createErr || !created) {
     throw new Error(
@@ -62,7 +112,15 @@ export async function getOrCreatePlayer(existingToken?: string | null): Promise<
     );
   }
 
-  return { player: created as PlayerRecord, isNewCookie: true };
+  return {
+    player: {
+      ...(created as Omit<PlayerRecord, "onboarding_done">),
+      onboarding_done: Boolean(
+        (created as { onboarding_done?: boolean }).onboarding_done,
+      ),
+    },
+    isNewCookie: true,
+  };
 }
 
 export function attachPlayerCookie(res: NextResponse, token: string): void {
