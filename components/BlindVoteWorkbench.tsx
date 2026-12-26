@@ -2,12 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { VotingCard } from "@/components/VotingCard";
+import { VotingCard, type VoteOutcomeStats } from "@/components/VotingCard";
 import {
   LANGUAGES,
   type BallotFeedResponse,
   type BlindBallot,
-  type LanguageCounts,
   type LanguageFilterKey,
   type LanguageKey,
 } from "@/lib/types";
@@ -31,9 +30,7 @@ function getOrCreateSessionId(): string {
 async function fetchBallotFeed(params: {
   language: LanguageFilterKey;
   page: number;
-  onlyFlagged: boolean;
   onlyUnvoted: boolean;
-  onlyEmotion: boolean;
   sessionId: string;
 }): Promise<{
   configured: boolean;
@@ -45,9 +42,7 @@ async function fetchBallotFeed(params: {
       language: params.language,
       page: String(params.page),
       pageSize: String(PAGE_SIZE),
-      flagged: params.onlyFlagged ? "1" : "0",
       unvoted: params.onlyUnvoted ? "1" : "0",
-      emotion: params.onlyEmotion ? "1" : "0",
       sessionId: params.sessionId,
     });
     const res = await fetch(`/api/vote/list?${qs.toString()}`, {
@@ -90,23 +85,20 @@ export function BlindVoteWorkbench({
   const defaultLang: LanguageFilterKey =
     initialLanguage && VALID_LANG_KEYS.has(initialLanguage as LanguageKey)
       ? (initialLanguage as LanguageKey)
-      : "all";
+      : "auto";
 
   const [language, setLanguage] = useState<LanguageFilterKey>(defaultLang);
+  const [playerLanguages, setPlayerLanguages] = useState<LanguageKey[]>([]);
+  const [feedMode, setFeedMode] = useState<"visitor" | "csv_fallback">(
+    "visitor",
+  );
+  const [playerTotalVotes, setPlayerTotalVotes] = useState(0);
+  const [votesTowardNextShot, setVotesTowardNextShot] = useState(0);
+  const [playerShots, setPlayerShots] = useState<number | null>(null);
   const [page, setPage] = useState(1);
-  const [onlyFlagged, setOnlyFlagged] = useState(false);
   const [onlyUnvoted, setOnlyUnvoted] = useState(false);
-  const [onlyEmotion, setOnlyEmotion] = useState(false);
   const [sessionId, setSessionId] = useState("");
   const [items, setItems] = useState<BlindBallot[]>([]);
-  const [counts, setCounts] = useState<LanguageCounts>({
-    all: 0,
-    hindi: 0,
-    marathi: 0,
-    hinglish: 0,
-    marathi_english: 0,
-  });
-  const [totalMatching, setTotalMatching] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [configured, setConfigured] = useState(true);
@@ -120,9 +112,7 @@ export function BlindVoteWorkbench({
     fetchBallotFeed({
       language,
       page,
-      onlyFlagged,
       onlyUnvoted,
-      onlyEmotion,
       sessionId: sid,
     }).then((res) => {
       if (cancelled) return;
@@ -131,8 +121,20 @@ export function BlindVoteWorkbench({
       setErrorMsg(res.errorMsg);
       if (res.data) {
         setItems(res.data.items);
-        setCounts(res.data.counts);
-        setTotalMatching(res.data.totalMatching);
+        setFeedMode(res.data.feedMode ?? "visitor");
+        setPlayerLanguages(res.data.playerLanguages ?? []);
+        if (typeof res.data.playerTotalVotes === "number") {
+          setPlayerTotalVotes(res.data.playerTotalVotes);
+        }
+        if (typeof res.data.playerVotesTowardNextShot === "number") {
+          setVotesTowardNextShot(res.data.playerVotesTowardNextShot);
+        }
+        if (typeof res.data.playerShots === "number") {
+          setPlayerShots(res.data.playerShots);
+        }
+        if (language === "auto" && res.data.activeFilter) {
+          setLanguage(res.data.activeFilter);
+        }
         setTotalPages(res.data.totalPages);
         if (res.data.page !== page) setPage(res.data.page);
       } else {
@@ -143,7 +145,7 @@ export function BlindVoteWorkbench({
     return () => {
       cancelled = true;
     };
-  }, [language, page, onlyFlagged, onlyUnvoted, onlyEmotion, reloadNonce]);
+  }, [language, page, onlyUnvoted, reloadNonce]);
 
   const handleLanguageChange = (nextLang: LanguageFilterKey) => {
     if (nextLang === language) return;
@@ -160,15 +162,28 @@ export function BlindVoteWorkbench({
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const handleVoted = (sentenceId: string, awardedShots = 0) => {
+  const handleVoted = (sentenceId: string, stats?: VoteOutcomeStats) => {
     setItems((prev) =>
       prev.map((it) =>
         it.sentenceId === sentenceId ? { ...it, alreadyVoted: true } : it,
       ),
     );
-    if (awardedShots > 0) {
+    const nextTotal =
+      typeof stats?.totalVotes === "number"
+        ? stats.totalVotes
+        : playerTotalVotes + 1;
+    setPlayerTotalVotes(nextTotal);
+    setVotesTowardNextShot(
+      typeof stats?.votesTowardNextShot === "number"
+        ? stats.votesTowardNextShot
+        : nextTotal % 5,
+    );
+    if (typeof stats?.shotsLeft === "number") {
+      setPlayerShots(stats.shotsLeft);
+    }
+    if ((stats?.awardedShots ?? 0) > 0) {
       setBonusBanner(
-        `+${awardedShots} shot earned on /play for voting on 5 sentences.`,
+        `+${stats?.awardedShots} shot earned! You now have enough to play again.`,
       );
     }
   };
@@ -179,21 +194,23 @@ export function BlindVoteWorkbench({
     }
   };
 
-  const filterButtons: { key: LanguageFilterKey; label: string }[] = [
+  const filterButtons: { key: "my" | "all" | LanguageKey; label: string }[] = [
+    ...(playerLanguages.length > 0
+      ? [{ key: "my" as const, label: "My languages" }]
+      : []),
     { key: "all", label: "All" },
-    ...LANGUAGES.map((l) => ({ key: l.key as LanguageFilterKey, label: l.label })),
+    ...LANGUAGES.map((l) => ({ key: l.key, label: l.label })),
   ];
 
-  const startIdx = totalMatching === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
-  const endIdx = Math.min(page * PAGE_SIZE, totalMatching);
   const votedOnPage = items.filter((it) => it.alreadyVoted).length;
+  const votesNeededForNextShot = 5 - (votesTowardNextShot % 5);
 
   return (
     <div>
-      {/* Language Selector with live DB counts */}
+      {/* Language Selector */}
       <div>
         <p className="text-lg md:text-[21px] leading-[1.4] text-ink font-normal">
-          which language are you comfortable with ?
+          Which languages are you comfortable with?
         </p>
 
         <div
@@ -202,8 +219,9 @@ export function BlindVoteWorkbench({
           aria-label="Filter voting cards by language"
         >
           {filterButtons.map((lang) => {
-            const active = language === lang.key;
-            const count = counts[lang.key];
+            const active =
+              language === lang.key ||
+              (language === "auto" && lang.key === "all");
             return (
               <button
                 key={lang.key}
@@ -216,31 +234,14 @@ export function BlindVoteWorkbench({
                 }`}
               >
                 {lang.label}
-                {count > 0 && (
-                  <span className="ml-2 opacity-75 num">({count})</span>
-                )}
               </button>
             );
           })}
         </div>
 
-        {/* Filter toggles + live range */}
+        {/* Clean player controls & shot progress */}
         <div className="mt-5 pt-5 border-t border-rule flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex items-center gap-2 rounded-pill bg-paper-2 hover:bg-paper-3 px-4 py-2 text-sm text-ink cursor-pointer transition-colors duration-150">
-              <input
-                type="checkbox"
-                checked={onlyFlagged}
-                onChange={(e) => {
-                  setLoading(true);
-                  setPage(1);
-                  setOnlyFlagged(e.target.checked);
-                }}
-                className="accent-accent w-4 h-4"
-              />
-              <span>Saaras flagged only</span>
-            </label>
-
             <label className="inline-flex items-center gap-2 rounded-pill bg-paper-2 hover:bg-paper-3 px-4 py-2 text-sm text-ink cursor-pointer transition-colors duration-150">
               <input
                 type="checkbox"
@@ -254,39 +255,64 @@ export function BlindVoteWorkbench({
               />
               <span>Hide voted</span>
             </label>
-
-            <label className="inline-flex items-center gap-2 rounded-pill bg-paper-2 hover:bg-paper-3 px-4 py-2 text-sm text-ink cursor-pointer transition-colors duration-150">
-              <input
-                type="checkbox"
-                checked={onlyEmotion}
-                onChange={(e) => {
-                  setLoading(true);
-                  setPage(1);
-                  setOnlyEmotion(e.target.checked);
-                }}
-                className="accent-accent w-4 h-4"
-              />
-              <span>Emotion only</span>
-            </label>
           </div>
 
           <div className="flex flex-wrap items-center gap-4 text-sm text-muted num">
+            <span>
+              {votesNeededForNextShot} more{" "}
+              {votesNeededForNextShot === 1 ? "vote" : "votes"} for +1 shot
+            </span>
             {items.length > 0 && (
               <span>
-                {votedOnPage} of {items.length} voted
+                {votedOnPage} of {items.length} on page
               </span>
             )}
-            <span>
-              {totalMatching === 0
-                ? "0 matching sentences"
-                : `Showing ${startIdx}-${endIdx} of ${totalMatching} sentences`}
-            </span>
+            {totalPages > 1 && (
+              <span>
+                Page {page} of {totalPages}
+              </span>
+            )}
           </div>
         </div>
       </div>
 
       {/* Feed Body */}
       <div className="mt-8 space-y-6">
+        {playerShots === 0 && (
+          <div className="rounded-card border border-rule bg-paper-2 p-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium text-ink">No shots left to submit</p>
+              <p className="text-sm text-muted num">
+                Vote on {votesNeededForNextShot} more{" "}
+                {votesNeededForNextShot === 1 ? "clip" : "clips"} to earn your
+                next shot.
+              </p>
+            </div>
+            <span className="rounded-pill bg-surface border border-rule px-4 py-1.5 text-xs font-medium text-ink num">
+              {votesTowardNextShot % 5} / 5 votes
+            </span>
+          </div>
+        )}
+
+        {playerTotalVotes >= 10 && (
+          <div className="rounded-card border border-rule bg-paper-2 p-5 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-base font-medium text-ink">
+                You have cast {playerTotalVotes} votes
+              </p>
+              <p className="text-sm text-muted">
+                Check how players rank and see confirmed trips.
+              </p>
+            </div>
+            <Link
+              href="/leaderboard"
+              className="inline-flex items-center justify-center rounded-pill bg-accent hover:bg-accent-hover text-accent-ink text-sm md:text-base font-medium px-6 py-2.5 whitespace-nowrap transition-colors duration-150 active:translate-y-px"
+            >
+              See leaderboard
+            </Link>
+          </div>
+        )}
+
         {bonusBanner && (
           <div className="rounded-[var(--radius-well)] border border-rule bg-paper-2 px-5 py-3 flex flex-wrap items-center justify-between gap-3">
             <span className="text-sm font-medium text-ink">{bonusBanner}</span>
@@ -294,29 +320,28 @@ export function BlindVoteWorkbench({
               href="/play"
               className="text-sm font-medium text-accent hover:underline whitespace-nowrap"
             >
-              Use your shot on /play
+              Go to Play
             </Link>
           </div>
         )}
+
         {!configured ? (
           <div className="rounded-card border border-rule bg-surface shadow-card p-6 md:p-8 space-y-3">
             <h2 className="font-display font-normal text-[length:var(--text-title)] leading-[1.2] text-ink">
-              Connect Supabase to start voting
+              Voting temporarily unavailable
             </h2>
             <p className="text-base text-muted">
-              Run your schema SQL, add Supabase and Sarvam keys in{" "}
-              <code className="text-sm text-ink">.env.local</code>, and seed clips
-              with <code className="text-sm text-ink">npm run seed</code>.
+              Database connection is not configured yet.
             </p>
           </div>
         ) : loading ? (
           <div className="rounded-card border border-rule bg-surface shadow-card p-8 text-base text-muted">
-            Loading voting cards from database…
+            Loading voice clips…
           </div>
         ) : errorMsg ? (
           <div className="rounded-card border border-rule bg-surface shadow-card p-6 md:p-8 space-y-4">
             <h2 className="font-display font-normal text-[length:var(--text-title)] leading-[1.2] text-ink">
-              Could not load voting cards
+              Could not load voice clips
             </h2>
             <p className="text-base text-accent" role="alert">
               {errorMsg}
@@ -335,11 +360,11 @@ export function BlindVoteWorkbench({
         ) : items.length === 0 ? (
           <div className="rounded-card border border-rule bg-surface shadow-card p-6 md:p-8 space-y-4">
             <h2 className="font-display font-normal text-[length:var(--text-title)] leading-[1.2] text-ink">
-              No matching voting cards found
+              No clips left to vote on here
             </h2>
             <p className="text-base text-muted">
-              Try clearing a filter or switching language pills above, or open
-              the failure report.
+              Try another language above or submit your own tricky sentence for
+              other listeners to judge.
             </p>
             <div className="flex flex-wrap gap-3">
               <Link
@@ -349,15 +374,22 @@ export function BlindVoteWorkbench({
                 Submit a tricky sentence
               </Link>
               <Link
-                href="/report"
+                href="/leaderboard"
                 className="inline-flex items-center justify-center rounded-pill border border-rule bg-surface hover:border-ink text-ink text-sm font-medium px-6 py-3 whitespace-nowrap transition-colors duration-150 active:translate-y-px"
               >
-                View failure report
+                See leaderboard
               </Link>
             </div>
           </div>
         ) : (
           <>
+            {feedMode === "csv_fallback" && (
+              <p className="text-sm text-muted">
+                No new player sentences left here. Extra voice pairs are shown
+                so you can keep earning shots.
+              </p>
+            )}
+
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {items.map((ballot, idx) => (
                 <VotingCard

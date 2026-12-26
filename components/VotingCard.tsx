@@ -10,11 +10,18 @@ import {
   type WrongReasonKey,
 } from "@/lib/types";
 
+export interface VoteOutcomeStats {
+  awardedShots?: number;
+  shotsLeft?: number;
+  totalVotes?: number;
+  votesTowardNextShot?: number;
+}
+
 interface VotingCardProps {
   ballot: BlindBallot;
   index: number;
   sessionId: string;
-  onVoted?: (sentenceId: string, awardedShots?: number) => void;
+  onVoted?: (sentenceId: string, stats?: VoteOutcomeStats) => void;
   onReported?: (sentenceId: string, hidden: boolean) => void;
 }
 
@@ -139,7 +146,17 @@ export function VotingCard({
       }
 
       setSubmittedSuccess(true);
-      onVoted?.(ballot.sentenceId, Number(data?.awardedShots ?? 0));
+      onVoted?.(ballot.sentenceId, {
+        awardedShots: Number(data?.awardedShots ?? 0),
+        shotsLeft:
+          typeof data?.shotsLeft === "number" ? data.shotsLeft : undefined,
+        totalVotes:
+          typeof data?.totalVotes === "number" ? data.totalVotes : undefined,
+        votesTowardNextShot:
+          typeof data?.votesTowardNextShot === "number"
+            ? data.votesTowardNextShot
+            : undefined,
+      });
     } catch {
       setErrorMsg("Network error while submitting vote.");
     } finally {
@@ -341,11 +358,7 @@ export function VotingCard({
         <div className="rounded-[var(--radius-well)] bg-paper-2 p-5 md:p-6">
           <div className="flex flex-wrap items-center justify-between gap-4 mb-2">
             <span className="text-xs font-medium text-muted">
-              Sentence ({LANGUAGE_LABELS[ballot.language]}
-              {ballot.category && ballot.category !== "general"
-                ? `, ${ballot.category.replace(/_/g, " ")}`
-                : ""}
-              )
+              Sentence ({LANGUAGE_LABELS[ballot.language]})
             </span>
             {submittedSuccess && (
               <span className="text-xs font-medium text-accent">
@@ -361,7 +374,7 @@ export function VotingCard({
         {/* 2. Generated voice */}
         <div className="space-y-2.5">
           <p className="text-xs font-medium text-muted">
-            Generated voice (model names hidden)
+            Listen to both clips before voting
           </p>
           <div className="grid grid-cols-1 gap-2.5">
             <AudioPlayer
@@ -383,57 +396,11 @@ export function VotingCard({
           </div>
         </div>
 
-        {/* 3. AI verdict of Saaras */}
-        <div className="pt-5 border-t border-rule space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-medium text-muted">
-              AI verdict of Saaras
-            </p>
-            <span className="text-xs text-muted">Auto-check only</span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-2.5">
-            {(
-              [
-                { label: "Clip A", clip: ballot.clipA },
-                ...(ballot.clipB
-                  ? [{ label: "Clip B", clip: ballot.clipB }]
-                  : []),
-              ] as const
-            ).map((item) => (
-              <div
-                key={item.clip.id}
-                className="rounded-[var(--radius-well)] bg-paper-2 p-4 space-y-1.5"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-sm font-medium text-ink">
-                    {item.label}
-                  </span>
-                  <span
-                    className={`text-xs font-medium ${
-                      item.clip.saarasFlagged ? "text-accent" : "text-ink-2"
-                    }`}
-                  >
-                    {item.clip.saarasFlagged
-                      ? "Flagged mismatch"
-                      : "Passed check"}
-                  </span>
-                </div>
-                <p className="text-sm leading-[1.5] text-muted break-words">
-                  {item.clip.saarasTranscript
-                    ? `Saaras heard: ${item.clip.saarasTranscript}`
-                    : "No Saaras transcript stored for this clip."}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* 4. Voting panel */}
+        {/* 3. Voting panel */}
         <div className="pt-6 border-t border-rule space-y-5">
           <div>
             <p className="text-sm font-medium text-ink mb-2.5">
-              Which clip sounded better?
+              Which voice sounded more natural?
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {(
@@ -565,10 +532,10 @@ export function VotingCard({
             {submittedSuccess
               ? "Vote saved for this sentence."
               : !playedA || !playedB
-                ? "Listen to both Clip A and Clip B to unlock voting."
+                ? "Play both Clip A and Clip B to the end to unlock voting."
                 : preference === null
                   ? "Select A is better, B is better, or No difference."
-                  : "Ready to record blind vote."}
+                  : "Ready to submit vote."}
           </span>
 
           <button

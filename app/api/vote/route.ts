@@ -196,6 +196,7 @@ export async function POST(request: NextRequest) {
 
     let awardedShots = 0;
     let shotsLeft: number | undefined;
+    let totalVotes: number | undefined;
     if (playerId) {
       const { data: bonusRes } = await supabase.rpc("award_vote_bonus_shot", {
         p_player_id: playerId,
@@ -203,6 +204,9 @@ export async function POST(request: NextRequest) {
       awardedShots = Number(bonusRes?.awarded_shots ?? 0);
       if (typeof bonusRes?.shots_left === "number") {
         shotsLeft = bonusRes.shots_left;
+      }
+      if (typeof bonusRes?.total_votes === "number") {
+        totalVotes = bonusRes.total_votes;
       }
     }
 
@@ -212,6 +216,9 @@ export async function POST(request: NextRequest) {
       tripConfirmed: Boolean(tripRes?.confirmed),
       awardedShots,
       shotsLeft,
+      totalVotes,
+      votesTowardNextShot:
+        typeof totalVotes === "number" ? totalVotes % 5 : undefined,
     });
     if (newPlayerToken) attachPlayerCookie(okRes, newPlayerToken);
     return okRes;
@@ -279,6 +286,7 @@ export async function POST(request: NextRequest) {
 
   let awardedShots = 0;
   let shotsLeft: number | undefined;
+  let totalVotes: number | undefined;
   if (playerId) {
     try {
       await supabase
@@ -295,12 +303,22 @@ export async function POST(request: NextRequest) {
       if (typeof bonusRes?.shots_left === "number") {
         shotsLeft = bonusRes.shots_left;
       }
+      if (typeof bonusRes?.total_votes === "number") {
+        totalVotes = bonusRes.total_votes;
+      }
     } catch {
       // Non-fatal if migration isn't run yet
     }
   }
 
-  const res = NextResponse.json({ ok: true, awardedShots, shotsLeft });
+  const res = NextResponse.json({
+    ok: true,
+    awardedShots,
+    shotsLeft,
+    totalVotes,
+    votesTowardNextShot:
+      typeof totalVotes === "number" ? totalVotes % 5 : undefined,
+  });
   if (newPlayerToken) attachPlayerCookie(res, newPlayerToken);
   return res;
 }

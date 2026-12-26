@@ -16,7 +16,6 @@ import {
   LANGUAGES,
   type BlindBallot,
   type LanguageCounts,
-  type LanguageFilterKey,
   type LanguageKey,
 } from "@/lib/types";
 
@@ -66,11 +65,7 @@ export async function GET(request: NextRequest) {
   }
 
   const rawLang =
-    request.nextUrl.searchParams.get("language")?.trim() || "all";
-  const languageFilter: LanguageFilterKey =
-    rawLang === "all" || VALID_LANGUAGES.has(rawLang as LanguageKey)
-      ? (rawLang as LanguageFilterKey)
-      : "all";
+    request.nextUrl.searchParams.get("language")?.trim() || "auto";
 
   const onlyFlagged = request.nextUrl.searchParams.get("flagged") === "1";
   const onlyUnvoted = request.nextUrl.searchParams.get("unvoted") === "1";
@@ -91,14 +86,29 @@ export async function GET(request: NextRequest) {
 
   let currentPlayerId: string | null = null;
   let newPlayerToken: string | null = null;
+  let playerLanguages: LanguageKey[] = [];
+  let playerShots = 5;
   try {
     const cookieStore = await cookies();
     const token = cookieStore.get(PLAYER_COOKIE_NAME)?.value;
     const { player, isNewCookie } = await getOrCreatePlayer(token);
     currentPlayerId = player.id;
+    playerShots = player.shots;
+    playerLanguages = (player.languages ?? []).filter((l): l is LanguageKey =>
+      VALID_LANGUAGES.has(l as LanguageKey),
+    );
     if (isNewCookie) newPlayerToken = player.cookie_token;
   } catch {
     // Graceful fallback if players table isn't migrated yet
+  }
+
+  let activeFilter: "my" | "all" | LanguageKey;
+  if (rawLang === "auto" || rawLang === "my") {
+    activeFilter = playerLanguages.length > 0 ? "my" : "all";
+  } else if (VALID_LANGUAGES.has(rawLang as LanguageKey)) {
+    activeFilter = rawLang as LanguageKey;
+  } else {
+    activeFilter = "all";
   }
 
   const votedQuerySession = supabase
@@ -190,8 +200,13 @@ export async function GET(request: NextRequest) {
       return hasPro && hasFlash;
     });
 
+  const preferredSet = new Set<LanguageKey>(playerLanguages);
   const counts: LanguageCounts = {
     all: eligibleRows.length,
+    my:
+      playerLanguages.length > 0
+        ? eligibleRows.filter((r) => preferredSet.has(r.language)).length
+        : undefined,
     hindi: eligibleRows.filter((r) => r.language === "hindi").length,
     marathi: eligibleRows.filter((r) => r.language === "marathi").length,
     hinglish: eligibleRows.filter((r) => r.language === "hinglish").length,
@@ -199,30 +214,51 @@ export async function GET(request: NextRequest) {
       .length,
   };
 
-  const filteredRows = eligibleRows.filter((s) => {
-    if (languageFilter !== "all" && s.language !== languageFilter) return false;
-    if (onlyFlagged && !s.clips.some((c) => c.saaras_flagged)) return false;
-    if (onlyUnvoted && votedIds.has(s.id)) return false;
-    if (onlyEmotion && s.category !== "emotion") return false;
+  const matchesLanguage = (lang: LanguageKey) => {
+    if (activeFilter === "my") return preferredSet.has(lang);
+    if (activeFilter !== "all") return lang === activeFilter;
     return true;
-  });
+  };
 
-  // Render unvoted first, visitor sentences before CSV pairs, then Saaras-flagged, then newest
-  filteredRows.sort((a, b) => {
-    const aVoted = votedIds.has(a.id) ? 1 : 0;
-    const bVoted = votedIds.has(b.id) ? 1 : 0;
-    if (aVoted !== bVoted) return aVoted - bVoted;
+  const visitorInFilter = eligibleRows.filter(
+    (s) => s.source === "visitor" && matchesLanguage(s.language),
+  );
+  const unvotedVisitorInFilter = visitorInFilter.filter(
+    (s) => !votedIds.has(s.id),
+  );
 
-    const aVisitor = a.source === "visitor" ? 0 : 1;
-    const bVisitor = b.source === "visitor" ? 0 : 1;
-    if (aVisitor !== bVisitor) return aVisitor - bVisitor;
+  let feedMode: "visitor" | "csv_fallback";
+  let filteredRows: typeof eligibleRows;
 
-    const aFlagged = a.clips.some((c) => c.saaras_flagged) ? 0 : 1;
-    const bFlagged = b.clips.some((c) => c.saaras_flagged) ? 0 : 1;
-    if (aFlagged !== bFlagged) return aFlagged - bFlagged;
-
-    return b.created_at.localeCompare(a.created_at);
-  });
+  if (unvotedVisitorInFilter.length > 0) {
+    feedMode = "visitor";
+    filteredRows = onlyUnvoted ? unvotedVisitorInFilter : visitorInFilter;
+    filteredRows.sort((a, b) => {
+      const aVoted = votedIds.has(a.id) ? 1 : 0;
+      const bVoted = votedIds.has(b.id) ? 1 : 0;
+      if (aVoted !== bVoted) return aVoted - bVoted;
+      return b.created_at.localeCompare(a.created_at);
+    });
+  } else {
+    feedMode = "csv_fallback";
+    filteredRows = eligibleRows.filter((s) => {
+      if (s.source === "visitor") return false;
+      if (!matchesLanguage(s.language)) return false;
+      if (onlyFlagged && !s.clips.some((c) => c.saaras_flagged)) return false;
+      if (onlyUnvoted && votedIds.has(s.id)) return false;
+      if (onlyEmotion && s.category !== "emotion") return false;
+      return true;
+    });
+    filteredRows.sort((a, b) => {
+      const aVoted = votedIds.has(a.id) ? 1 : 0;
+      const bVoted = votedIds.has(b.id) ? 1 : 0;
+      if (aVoted !== bVoted) return aVoted - bVoted;
+      const aFlagged = a.clips.some((c) => c.saaras_flagged) ? 0 : 1;
+      const bFlagged = b.clips.some((c) => c.saaras_flagged) ? 0 : 1;
+      if (aFlagged !== bFlagged) return aFlagged - bFlagged;
+      return b.created_at.localeCompare(a.created_at);
+    });
+  }
 
   const totalMatching = filteredRows.length;
   const totalPages = Math.max(1, Math.ceil(totalMatching / pageSize));
@@ -250,7 +286,7 @@ export async function GET(request: NextRequest) {
         },
         clipB: null,
         remainingCount: totalMatching,
-        totalRows: counts.all,
+        totalRows: totalMatching,
         alreadyVoted: votedIds.has(row.id),
       };
     }
@@ -281,16 +317,24 @@ export async function GET(request: NextRequest) {
         saarasTranscript: second.saaras_transcript,
       },
       remainingCount: totalMatching,
-      totalRows: counts.all,
+      totalRows: totalMatching,
       alreadyVoted: votedIds.has(row.id),
     };
   });
 
+  const playerTotalVotes = (votedPlayerRes.data ?? []).length;
+
   const res = NextResponse.json(
     {
       configured: true,
+      feedMode,
       items,
       counts,
+      activeFilter,
+      playerLanguages,
+      playerTotalVotes,
+      playerVotesTowardNextShot: playerTotalVotes % 5,
+      playerShots,
       page: safePage,
       pageSize,
       totalMatching,

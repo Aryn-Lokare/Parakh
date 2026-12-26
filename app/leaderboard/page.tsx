@@ -46,15 +46,24 @@ export default function LeaderboardPage() {
 
   return (
     <div className="max-w-[1120px] mx-auto px-5 md:px-8 py-12 md:py-16">
-      <div className="max-w-[760px]">
-        <h1 className="font-display font-normal text-[length:var(--text-display-s)] leading-[1.06] tracking-[var(--tracking-display)] text-ink">
-          Leaderboard.{" "}
-          <span className="text-muted">Confirmed voice trips</span>
-        </h1>
-        <p className="mt-3 text-base text-muted">
-          A trip counts as 1 point once at least 3 other listeners judge the
-          clip and more than half mark something wrong.
-        </p>
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+        <div className="max-w-[760px]">
+          <h1 className="font-display font-normal text-[length:var(--text-display-s)] leading-[1.06] tracking-[var(--tracking-display)] text-ink">
+            Leaderboard.{" "}
+            <span className="text-muted">Confirmed voice trips</span>
+          </h1>
+          <p className="mt-3 text-base text-muted">
+            A trip counts as 1 point once at least 3 other listeners judge the
+            clip and more than half mark something wrong.
+          </p>
+        </div>
+
+        <Link
+          href="/play"
+          className="inline-flex items-center justify-center rounded-pill bg-accent hover:bg-accent-hover text-accent-ink text-sm md:text-base font-medium px-6 py-3 shrink-0 whitespace-nowrap transition-colors duration-150 active:translate-y-px"
+        >
+          Play again
+        </Link>
       </div>
 
       <div className="mt-10 space-y-6">
@@ -126,7 +135,7 @@ export default function LeaderboardPage() {
                 href="/play"
                 className="inline-flex items-center justify-center rounded-pill bg-accent hover:bg-accent-hover text-accent-ink text-sm font-medium px-6 py-3 whitespace-nowrap transition-colors duration-150 active:translate-y-px"
               >
-                Play on /play
+                Play again
               </Link>
               <Link
                 href="/vote"
@@ -182,7 +191,7 @@ export default function LeaderboardPage() {
             href="/play"
             className="text-sm text-muted hover:text-ink underline underline-offset-4 transition-colors duration-150 whitespace-nowrap"
           >
-            Try tripping the voice
+            Play again
           </Link>
           <Link
             href="/vote"
