@@ -204,3 +204,64 @@ export async function checkWithSaaras(params: {
 
   return { transcript, flagged, similarity };
 }
+
+export async function transcribeSpokenInput(params: {
+  audioBuffer: Buffer;
+  mimeType: string;
+  filename: string;
+  language?: LanguageKey;
+}): Promise<{ transcript: string; languageCode: string | null }> {
+  const client = getSarvamClient();
+  const sttModel = (process.env.SARVAM_STT_MODEL ||
+    "saaras:v4") as SarvamAI.SpeechToTextModel;
+
+  const mode: SarvamAI.Mode = params.language
+    ? LANGUAGE_TO_STT_MODE[params.language]
+    : "codemix";
+  const languageCode: SarvamAI.SpeechToTextLanguage = params.language
+    ? LANGUAGE_TO_BCP47[params.language]
+    : "unknown";
+
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await client.speechToText.transcribe(
+        {
+          file: {
+            data: params.audioBuffer,
+            filename: params.filename,
+            contentType: params.mimeType,
+          },
+          model: sttModel,
+          mode,
+          language_code: languageCode,
+        },
+        {
+          timeoutInSeconds: 18,
+          maxRetries: 0,
+        },
+      );
+
+      return {
+        transcript: (response.transcript ?? "").trim(),
+        languageCode: response.language_code ?? null,
+      };
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 0 && isTransientSarvamError(err)) {
+        await new Promise((r) => setTimeout(r, 700));
+        continue;
+      }
+      break;
+    }
+  }
+
+  if (isTransientSarvamError(lastErr)) {
+    throw new Error(
+      "Speech transcription is busy or timed out. Please try recording again or type your sentence.",
+    );
+  }
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error("Could not transcribe speech recording.");
+}
