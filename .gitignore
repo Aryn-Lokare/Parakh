@@ -41,7 +41,7 @@ seed-failures.json
 *.wav
 
 # database schema and local datasets
-/supabase/schema.sql
+/supabase/
 /data/
 
 # hallmark audit cache

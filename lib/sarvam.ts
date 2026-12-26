@@ -36,17 +36,23 @@ export function getVoiceConfig(variant: VoiceModelKey): {
   speaker: SarvamAI.TextToSpeechSpeaker;
 } {
   if (variant === "v4_pro") {
+    const model = process.env.SARVAM_TTS_MODEL_PRO;
+    if (!model) {
+      throw new Error("Missing SARVAM_TTS_MODEL_PRO environment variable.");
+    }
     return {
-      model: (process.env.SARVAM_TTS_MODEL_PRO ||
-        "bulbul:v4-flash") as SarvamAI.TextToSpeechModel,
+      model: model as SarvamAI.TextToSpeechModel,
       speaker: (process.env.SARVAM_TTS_SPEAKER_PRO ||
         "simran_enhi_companion") as SarvamAI.TextToSpeechSpeaker,
     };
   }
 
+  const model = process.env.SARVAM_TTS_MODEL_FLASH;
+  if (!model) {
+    throw new Error("Missing SARVAM_TTS_MODEL_FLASH environment variable.");
+  }
   return {
-    model: (process.env.SARVAM_TTS_MODEL_FLASH ||
-      "bulbul:v4-flash") as SarvamAI.TextToSpeechModel,
+    model: model as SarvamAI.TextToSpeechModel,
     speaker: (process.env.SARVAM_TTS_SPEAKER_FLASH ||
       "shubh_enhi_ads") as SarvamAI.TextToSpeechSpeaker,
   };

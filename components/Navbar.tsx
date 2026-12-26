@@ -25,6 +25,9 @@ export function Navbar() {
         </Link>
 
         <nav aria-label="Primary navigation" className="flex items-center gap-6">
+          <Link href="/play" className={linkClass("/play")}>
+            Play
+          </Link>
           <Link href="/vote" className={linkClass("/vote")}>
             Vote
           </Link>

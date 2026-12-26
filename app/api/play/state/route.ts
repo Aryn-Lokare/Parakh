@@ -1,0 +1,102 @@
+import { cookies } from "next/headers";
+import { connection, NextResponse } from "next/server";
+import {
+  attachPlayerCookie,
+  getOrCreatePlayer,
+  PLAYER_COOKIE_NAME,
+} from "@/lib/player";
+import {
+  getClipPublicUrl,
+  getSupabaseAdmin,
+  isSupabaseConfigured,
+} from "@/lib/supabase";
+
+export async function GET() {
+  await connection();
+
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      { configured: false, migrationNeeded: false },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(PLAYER_COOKIE_NAME)?.value;
+    const { player, isNewCookie } = await getOrCreatePlayer(token);
+
+    const supabase = getSupabaseAdmin();
+    const dailyCap = Math.max(1, Number(process.env.DAILY_GENERATION_CAP) || 500);
+    const today = new Date().toISOString().slice(0, 10);
+
+    const [{ data: dailyRow }, { data: recentRows }] = await Promise.all([
+      supabase
+        .from("daily_usage")
+        .select("generations_count")
+        .eq("usage_date", today)
+        .maybeSingle(),
+      supabase
+        .from("sentences")
+        .select(
+          "id, text, language, status, created_at, clips(id, audio_path, saaras_transcript, saaras_flagged)",
+        )
+        .eq("player_id", player.id)
+        .eq("source", "visitor")
+        .order("created_at", { ascending: false })
+        .limit(5),
+    ]);
+
+    const usedToday = dailyRow?.generations_count ?? 0;
+    const dailyCapReached = usedToday >= dailyCap;
+
+    const recentSubmissions = (recentRows ?? []).map((row) => {
+      const clip = Array.isArray(row.clips) ? row.clips[0] : null;
+      return {
+        sentenceId: row.id,
+        text: row.text,
+        language: row.language,
+        status: row.status,
+        audioUrl: clip ? getClipPublicUrl(clip.audio_path) : null,
+        saarasTranscript: clip?.saaras_transcript ?? null,
+        saarasFlagged: clip?.saaras_flagged ?? false,
+      };
+    });
+
+    const res = NextResponse.json(
+      {
+        configured: true,
+        migrationNeeded: false,
+        player: {
+          id: player.id,
+          nickname: player.nickname,
+          shots: player.shots,
+          languages: player.languages,
+        },
+        dailyCapReached,
+        recentSubmissions,
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+
+    if (isNewCookie) {
+      attachPlayerCookie(res, player.cookie_token);
+    }
+    return res;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const migrationNeeded = /players|daily_usage|normalized_text|PGRST205|42P01/i.test(
+      msg,
+    );
+    return NextResponse.json(
+      {
+        configured: true,
+        migrationNeeded,
+        error: migrationNeeded
+          ? "Run supabase/trip_the_voice_migration.sql in Supabase SQL Editor first."
+          : msg,
+      },
+      { status: migrationNeeded ? 503 : 500 },
+    );
+  }
+}

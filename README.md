@@ -26,7 +26,7 @@ Text-to-speech models often fail silently on real-world inputs—currency symbol
 | Backend | Next.js Route Handlers (`app/api/...`) |
 | Database | Supabase PostgreSQL (tables, views, and RPC functions) |
 | Audio Storage | Supabase Storage (`voice-clips` bucket) |
-| Sarvam APIs | `sarvamai` TypeScript SDK (`bulbul:v4-flash` / `bulbul:v4-pro` TTS, `saaras:v4` STT) |
+| Sarvam APIs | `sarvamai` TypeScript SDK (Sarvam TTS v4 Pro / v4 Flash, `saaras:v4` STT) |
 
 ---
 
@@ -106,9 +106,9 @@ SUPABASE_URL=https://your-project-ref.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
 
 SARVAM_API_KEY=your-sarvam-api-key
-SARVAM_TTS_MODEL_PRO=bulbul:v4-flash
+SARVAM_TTS_MODEL_PRO=your-sarvam-tts-pro-model
 SARVAM_TTS_SPEAKER_PRO=simran_enhi_companion
-SARVAM_TTS_MODEL_FLASH=bulbul:v4-flash
+SARVAM_TTS_MODEL_FLASH=your-sarvam-tts-flash-model
 SARVAM_TTS_SPEAKER_FLASH=shubh_enhi_ads
 SARVAM_STT_MODEL=saaras:v4
 ```
