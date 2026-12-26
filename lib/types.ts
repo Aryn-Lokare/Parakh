@@ -61,14 +61,23 @@ export interface BlindBallot {
   alreadyVoted?: boolean;
 }
 
-export type LanguageFilterKey = "all" | LanguageKey;
+export type LanguageFilterKey = "auto" | "my" | "all" | LanguageKey;
 
-export type LanguageCounts = Record<LanguageFilterKey, number>;
+export type LanguageCounts = Record<
+  "all" | LanguageKey,
+  number
+> & { my?: number };
 
 export interface BallotFeedResponse {
   configured: boolean;
+  feedMode?: "visitor" | "csv_fallback";
   items: BlindBallot[];
   counts: LanguageCounts;
+  activeFilter?: "my" | "all" | LanguageKey;
+  playerLanguages?: LanguageKey[];
+  playerTotalVotes?: number;
+  playerVotesTowardNextShot?: number;
+  playerShots?: number;
   page: number;
   pageSize: number;
   totalMatching: number;
@@ -129,6 +138,35 @@ export interface ConfirmedFailure {
   total_judgements: number;
 }
 
+export interface VisitorTripSummary {
+  clip_id: string;
+  sentence_text: string;
+  language: LanguageKey;
+  audio_path: string;
+  audio_url: string;
+  wrong_count: number;
+  total_judgements: number;
+}
+
+export interface VisitorWrongReasonRow {
+  reason: string;
+  count: number;
+}
+
+export interface VisitorReportSummary {
+  totals: {
+    sentences_submitted: number;
+    public_sentences: number;
+    review_or_hidden: number;
+    daily_challenge_count: number;
+    total_votes: number;
+    unique_voters: number;
+    confirmed_trips: number;
+  };
+  wrong_reasons: VisitorWrongReasonRow[];
+  top_trips: VisitorTripSummary[];
+}
+
 export interface ReportSummary {
   totals: {
     sentences_checked: number;
@@ -142,4 +180,5 @@ export interface ReportSummary {
   };
   by_language: LanguageReportRow[];
   top_failures: ConfirmedFailure[];
+  visitor?: VisitorReportSummary;
 }
