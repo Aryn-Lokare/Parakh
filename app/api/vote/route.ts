@@ -6,6 +6,7 @@ import {
   getOrCreatePlayer,
   PLAYER_COOKIE_NAME,
 } from "@/lib/player";
+import { maybeHideReportedSentence } from "@/lib/sentence-moderation";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 import type {
   VisitorVerdict,
@@ -232,11 +233,11 @@ export async function POST(request: NextRequest) {
 
     let hidden = false;
     if (wrongReason === "unfair") {
-      const { data: hideRes } = await supabase.rpc(
-        "maybe_hide_reported_sentence",
-        { p_sentence_id: body.sentenceId },
+      const hideResult = await maybeHideReportedSentence(
+        supabase,
+        body.sentenceId,
       );
-      hidden = Boolean(hideRes);
+      hidden = hideResult.hidden;
     }
 
     const { data: tripRes } = await supabase.rpc("try_reward_confirmed_trip", {
