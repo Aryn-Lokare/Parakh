@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AudioPlayer } from "@/components/AudioPlayer";
+import { playBonusChime, playVoteTick } from "@/lib/sound-cues";
 import {
   LANGUAGE_LABELS,
   type BlindBallot,
@@ -15,6 +16,11 @@ export interface VoteOutcomeStats {
   shotsLeft?: number;
   totalVotes?: number;
   votesTowardNextShot?: number;
+  crowdStats?: {
+    total: number;
+    wrong: number;
+    authorNickname: string | null;
+  };
 }
 
 interface VotingCardProps {
@@ -62,6 +68,11 @@ export function VotingCard({
   const [submittedSuccess, setSubmittedSuccess] = useState(
     Boolean(ballot.alreadyVoted),
   );
+  const [crowdReveal, setCrowdReveal] = useState<{
+    total: number;
+    wrong: number;
+    authorNickname: string | null;
+  } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const reasonId =
@@ -146,8 +157,17 @@ export function VotingCard({
       }
 
       setSubmittedSuccess(true);
+      const awarded = Number(data?.awardedShots ?? 0);
+      if (awarded > 0) {
+        playBonusChime();
+      } else {
+        playVoteTick();
+      }
+      if (data?.crowdStats) {
+        setCrowdReveal(data.crowdStats);
+      }
       onVoted?.(ballot.sentenceId, {
-        awardedShots: Number(data?.awardedShots ?? 0),
+        awardedShots: awarded,
         shotsLeft:
           typeof data?.shotsLeft === "number" ? data.shotsLeft : undefined,
         totalVotes:
@@ -156,6 +176,7 @@ export function VotingCard({
           typeof data?.votesTowardNextShot === "number"
             ? data.votesTowardNextShot
             : undefined,
+        crowdStats: data?.crowdStats,
       });
     } catch {
       setErrorMsg("Network error while submitting vote.");
@@ -319,13 +340,17 @@ export function VotingCard({
             <span className="text-xs text-muted">
               {reported
                 ? "Sentence reported for review."
-                : submittedSuccess
-                  ? "Vote saved."
-                  : !playedA
-                    ? "Play the clip to the end to unlock voting."
-                    : verdict === null
-                      ? "Choose Said correctly or Something is wrong."
-                      : "Ready to submit verdict."}
+                : submittedSuccess && crowdReveal
+                  ? crowdReveal.total > 0
+                    ? `${crowdReveal.wrong} of ${crowdReveal.total} other listeners marked wrong${crowdReveal.authorNickname ? ` (by ${crowdReveal.authorNickname})` : ""}.`
+                    : `Vote saved${crowdReveal.authorNickname ? ` on ${crowdReveal.authorNickname}'s clip` : ""}.`
+                  : submittedSuccess
+                    ? "Vote saved."
+                    : !playedA
+                      ? "Play the clip to the end to unlock voting."
+                      : verdict === null
+                        ? "Choose Said correctly or Something is wrong."
+                        : "Ready to submit verdict."}
             </span>
 
             <button

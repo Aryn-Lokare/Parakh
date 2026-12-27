@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ShotProgressPips } from "@/components/ShotProgressPips";
 import { VotingCard, type VoteOutcomeStats } from "@/components/VotingCard";
+import { isSoundMuted, setSoundMuted } from "@/lib/sound-cues";
 import {
   LANGUAGES,
   type BallotFeedResponse,
@@ -105,6 +107,7 @@ export function BlindVoteWorkbench({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [bonusBanner, setBonusBanner] = useState<string | null>(null);
+  const [muted, setMuted] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -116,6 +119,7 @@ export function BlindVoteWorkbench({
       sessionId: sid,
     }).then((res) => {
       if (cancelled) return;
+      setMuted(isSoundMuted());
       setSessionId(sid);
       setConfigured(res.configured);
       setErrorMsg(res.errorMsg);
@@ -240,7 +244,7 @@ export function BlindVoteWorkbench({
         </div>
 
         {/* Clean controls & shot progress */}
-        <div className="mt-6 pt-5 border-t border-rule flex flex-wrap items-center justify-center gap-4">
+        <div className="mt-6 pt-5 border-t border-rule flex flex-wrap items-center justify-center gap-3 sm:gap-4">
           <label className="inline-flex items-center gap-2 rounded-pill bg-surface border border-rule hover:bg-paper-2 px-4 min-h-[44px] text-sm text-ink cursor-pointer transition-colors duration-150">
             <input
               type="checkbox"
@@ -255,11 +259,23 @@ export function BlindVoteWorkbench({
             <span>Hide voted</span>
           </label>
 
-          <div className="flex flex-wrap items-center justify-center gap-4 text-sm text-muted num">
-            <span className="rounded-pill bg-[var(--color-gold-pale)] px-3.5 py-1 text-xs font-medium text-[var(--color-clay)]">
-              {votesNeededForNextShot} more{" "}
-              {votesNeededForNextShot === 1 ? "vote" : "votes"} for +1 shot
-            </span>
+          <button
+            type="button"
+            onClick={() => {
+              const nextMuted = !muted;
+              setMuted(nextMuted);
+              setSoundMuted(nextMuted);
+            }}
+            className="inline-flex items-center rounded-pill bg-surface border border-rule hover:bg-paper-2 px-4 min-h-[44px] text-xs font-medium text-[var(--color-stone)] cursor-pointer transition-colors duration-150"
+          >
+            {muted ? "Sound muted" : "Sound cues on"}
+          </button>
+
+          <div className="flex flex-wrap items-center justify-center gap-3 text-sm text-muted num">
+            <ShotProgressPips
+              votesTowardNextShot={votesTowardNextShot}
+              showShotsCount={false}
+            />
             {items.length > 0 && (
               <span>
                 {votedOnPage} of {items.length} on page

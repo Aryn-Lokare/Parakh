@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { connection, NextResponse } from "next/server";
 import { PLAYER_COOKIE_NAME } from "@/lib/player";
+import { getPlayerRankTitle } from "@/lib/ranks";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 import type { LeaderboardEntry } from "@/lib/types";
 
@@ -34,20 +35,36 @@ export async function GET() {
       }
     }
 
-    const [{ data: playerRows, error: playerErr }, { data: sentenceRows, error: sentErr }] =
-      await Promise.all([
-        supabase.from("players").select("id, nickname").limit(500),
-        supabase
-          .from("sentences")
-          .select("id, player_id, status")
-          .eq("source", "visitor")
-          .in("status", ["public", "review"])
-          .not("player_id", "is", null)
-          .limit(3000),
-      ]);
+    const [
+      { data: playerRows, error: playerErr },
+      { data: sentenceRows, error: sentErr },
+      { data: playerVoteRows },
+    ] = await Promise.all([
+      supabase.from("players").select("id, nickname").limit(500),
+      supabase
+        .from("sentences")
+        .select("id, player_id, status")
+        .eq("source", "visitor")
+        .in("status", ["public", "review"])
+        .not("player_id", "is", null)
+        .limit(3000),
+      supabase
+        .from("votes")
+        .select("player_id")
+        .not("player_id", "is", null)
+        .limit(5000),
+    ]);
 
     if (playerErr) throw new Error(playerErr.message);
     if (sentErr) throw new Error(sentErr.message);
+
+    const votesCastByPlayer = new Map<string, number>();
+    for (const pv of playerVoteRows ?? []) {
+      const pid = pv.player_id as string | null;
+      if (pid) {
+        votesCastByPlayer.set(pid, (votesCastByPlayer.get(pid) ?? 0) + 1);
+      }
+    }
 
     const sentenceIds = (sentenceRows ?? []).map((s) => s.id as string);
     const { data: voteRows, error: voteErr } =
@@ -118,36 +135,66 @@ export async function GET() {
       playerNames.set(p.id as string, (p.nickname as string) || "Player");
     }
 
-    const entries: LeaderboardEntry[] = [];
-    for (const [playerId, stats] of byPlayer.entries()) {
-      entries.push({
+    const allPlayerIds = new Set<string>([
+      ...byPlayer.keys(),
+      ...votesCastByPlayer.keys(),
+    ]);
+
+    const allEntries: LeaderboardEntry[] = [];
+    for (const playerId of allPlayerIds) {
+      const stats = byPlayer.get(playerId) ?? {
+        confirmedTrips: 0,
+        pendingCount: 0,
+        submissionsCount: 0,
+      };
+      const votesCast = votesCastByPlayer.get(playerId) ?? 0;
+      allEntries.push({
         playerId,
         nickname: playerNames.get(playerId) ?? "Player",
         confirmedTrips: stats.confirmedTrips,
         pendingCount: stats.pendingCount,
         submissionsCount: stats.submissionsCount,
+        votesCast,
+        rankTitle: getPlayerRankTitle(stats.confirmedTrips, votesCast),
         isCurrentPlayer: currentPlayerRow?.id === playerId,
       });
     }
 
-    entries.sort((a, b) => {
-      if (b.confirmedTrips !== a.confirmedTrips) {
-        return b.confirmedTrips - a.confirmedTrips;
-      }
-      if (b.pendingCount !== a.pendingCount) {
-        return b.pendingCount - a.pendingCount;
-      }
-      return b.submissionsCount - a.submissionsCount;
-    });
+    const tripEntries = allEntries
+      .filter((e) => e.submissionsCount > 0)
+      .sort((a, b) => {
+        if (b.confirmedTrips !== a.confirmedTrips) {
+          return b.confirmedTrips - a.confirmedTrips;
+        }
+        if (b.pendingCount !== a.pendingCount) {
+          return b.pendingCount - a.pendingCount;
+        }
+        return b.submissionsCount - a.submissionsCount;
+      });
 
-    const topEntries = entries.slice(0, 50);
+    const judgeEntries = allEntries
+      .filter((e) => (e.votesCast ?? 0) > 0)
+      .sort((a, b) => {
+        const va = a.votesCast ?? 0;
+        const vb = b.votesCast ?? 0;
+        if (vb !== va) return vb - va;
+        return b.confirmedTrips - a.confirmedTrips;
+      });
+
+    const topEntries = tripEntries.slice(0, 50);
+    const topJudges = judgeEntries.slice(0, 50);
+    const currentVotesCast = currentPlayerRow
+      ? votesCastByPlayer.get(currentPlayerRow.id) ?? 0
+      : 0;
     const currentPlayer: LeaderboardEntry | null = currentPlayerRow
-      ? entries.find((e) => e.playerId === currentPlayerRow!.id) ?? {
+      ? allEntries.find((e) => e.playerId === currentPlayerRow!.id) ?? {
           playerId: currentPlayerRow.id,
           nickname: currentPlayerRow.nickname,
           confirmedTrips: 0,
           pendingCount: 0,
           submissionsCount: 0,
+          votesCast: currentVotesCast,
+          rankTitle: getPlayerRankTitle(0, currentVotesCast),
           isCurrentPlayer: true,
         }
       : null;
@@ -157,6 +204,7 @@ export async function GET() {
         configured: true,
         migrationNeeded: false,
         entries: topEntries,
+        judgeEntries: topJudges,
         currentPlayer,
       },
       { headers: { "Cache-Control": "no-store" } },

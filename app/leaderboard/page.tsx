@@ -4,13 +4,17 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { LeaderboardEntry, LeaderboardResponse } from "@/lib/types";
 
+type LeaderboardTab = "trippers" | "judges";
+
 export default function LeaderboardPage() {
   const [loading, setLoading] = useState(true);
   const [migrationNeeded, setMigrationNeeded] = useState(false);
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
+  const [judgeEntries, setJudgeEntries] = useState<LeaderboardEntry[]>([]);
   const [currentPlayer, setCurrentPlayer] = useState<LeaderboardEntry | null>(
     null,
   );
+  const [activeTab, setActiveTab] = useState<LeaderboardTab>("trippers");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -30,6 +34,7 @@ export default function LeaderboardPage() {
           return;
         }
         setEntries(data.entries ?? []);
+        setJudgeEntries(data.judgeEntries ?? []);
         setCurrentPlayer(data.currentPlayer ?? null);
       })
       .catch(() => {
@@ -43,6 +48,8 @@ export default function LeaderboardPage() {
       active = false;
     };
   }, []);
+
+  const displayedEntries = activeTab === "trippers" ? entries : judgeEntries;
 
   return (
     <div className="max-w-[960px] mx-auto px-5 md:px-8 py-12 md:py-20">
@@ -73,15 +80,23 @@ export default function LeaderboardPage() {
       <div className="mt-12 space-y-8">
         {currentPlayer && (
           <div className="max-w-[820px] mx-auto rounded-card border border-rule bg-[var(--color-sage-pale)]/60 p-6 md:p-7 flex flex-col sm:flex-row items-center justify-between gap-6 text-center sm:text-left animate-fade-rise">
-            <div>
+            <div className="space-y-1.5">
               <p className="text-xs font-medium text-[var(--color-olive)]">
                 Your standing
               </p>
-              <p className="mt-1 text-xl font-medium text-ink">
-                {currentPlayer.nickname}
-              </p>
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
+                <p className="text-xl font-medium text-ink">
+                  {currentPlayer.nickname}
+                </p>
+                {currentPlayer.rankTitle && (
+                  <span className="rounded-pill bg-surface border border-rule px-3 py-0.5 text-xs font-medium text-[var(--color-stone)]">
+                    {currentPlayer.rankTitle}
+                  </span>
+                )}
+              </div>
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-8 text-center num">
+
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-center gap-5 sm:gap-8 text-center num w-full sm:w-auto">
               <div>
                 <p className="text-xs text-[var(--color-stone)]">
                   Confirmed trips
@@ -102,7 +117,44 @@ export default function LeaderboardPage() {
                   {currentPlayer.submissionsCount}
                 </p>
               </div>
+              <div>
+                <p className="text-xs text-[var(--color-stone)]">Votes cast</p>
+                <p className="mt-1 text-2xl font-medium text-ink">
+                  {currentPlayer.votesCast ?? 0}
+                </p>
+              </div>
             </div>
+          </div>
+        )}
+
+        {!migrationNeeded && !loading && !errorMsg && (
+          <div
+            className="flex flex-wrap items-center justify-center gap-2.5"
+            role="group"
+            aria-label="Leaderboard view"
+          >
+            <button
+              type="button"
+              onClick={() => setActiveTab("trippers")}
+              className={`rounded-pill px-5 min-h-[42px] text-sm font-medium whitespace-nowrap cursor-pointer transition-colors duration-150 ${
+                activeTab === "trippers"
+                  ? "bg-[var(--color-stone)] text-[var(--color-on-stone)]"
+                  : "bg-surface border border-rule text-[var(--color-stone)] hover:bg-paper-2"
+              }`}
+            >
+              Top trippers
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("judges")}
+              className={`rounded-pill px-5 min-h-[42px] text-sm font-medium whitespace-nowrap cursor-pointer transition-colors duration-150 ${
+                activeTab === "judges"
+                  ? "bg-[var(--color-stone)] text-[var(--color-on-stone)]"
+                  : "bg-surface border border-rule text-[var(--color-stone)] hover:bg-paper-2"
+              }`}
+            >
+              Top judges
+            </button>
           </div>
         )}
 
@@ -125,13 +177,17 @@ export default function LeaderboardPage() {
               {errorMsg}
             </p>
           </div>
-        ) : entries.length === 0 ? (
+        ) : displayedEntries.length === 0 ? (
           <div className="max-w-[760px] mx-auto rounded-card border border-rule bg-surface shadow-card p-6 sm:p-8 text-center space-y-4">
             <h2 className="font-display font-normal text-[length:var(--text-title)] leading-[1.2] text-ink">
-              No submissions scored yet
+              {activeTab === "trippers"
+                ? "No submissions scored yet"
+                : "No votes recorded yet"}
             </h2>
             <p className="text-base text-muted">
-              Submit a tricky sentence and invite listeners to confirm trips.
+              {activeTab === "trippers"
+                ? "Submit a tricky sentence and invite listeners to confirm trips."
+                : "Listen to clips and cast votes to climb the judges table."}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <Link
@@ -152,47 +208,80 @@ export default function LeaderboardPage() {
           <div className="max-w-[880px] mx-auto rounded-card border border-rule bg-surface shadow-card overflow-hidden">
             {/* Mobile stacked rows: fits cleanly with zero horizontal scroll */}
             <div className="sm:hidden divide-y divide-rule">
-              {entries.map((entry, idx) => (
+              {displayedEntries.map((entry, idx) => (
                 <div
-                  key={`mobile-${entry.playerId}`}
+                  key={`mobile-${activeTab}-${entry.playerId}`}
                   className={`p-4 space-y-3 ${
                     entry.isCurrentPlayer
                       ? "bg-[var(--color-gold-pale)]/40"
                       : ""
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-xs font-medium text-muted num shrink-0">
-                      #{idx + 1}
-                    </span>
-                    <span className="text-sm font-medium text-ink truncate">
-                      {entry.nickname}
-                    </span>
-                    {entry.isCurrentPlayer && (
-                      <span className="text-xs text-[var(--color-olive)] shrink-0">
-                        (You)
+                  <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-xs font-medium text-muted num shrink-0">
+                        #{idx + 1}
+                      </span>
+                      <span className="text-sm font-medium text-ink truncate">
+                        {entry.nickname}
+                      </span>
+                      {entry.isCurrentPlayer && (
+                        <span className="text-xs text-[var(--color-olive)] shrink-0">
+                          (You)
+                        </span>
+                      )}
+                    </div>
+                    {entry.rankTitle && (
+                      <span className="rounded-pill bg-paper border border-rule px-2.5 py-0.5 text-xs text-[var(--color-stone)] shrink-0">
+                        {entry.rankTitle}
                       </span>
                     )}
                   </div>
+
                   <div className="grid grid-cols-3 gap-2 text-center num">
-                    <div>
-                      <p className="text-xs text-muted">Trips</p>
-                      <p className="text-sm font-medium text-ink">
-                        {entry.confirmedTrips}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted">Pending</p>
-                      <p className="text-sm text-muted">
-                        {entry.pendingCount}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted">Sentences</p>
-                      <p className="text-sm text-muted">
-                        {entry.submissionsCount}
-                      </p>
-                    </div>
+                    {activeTab === "trippers" ? (
+                      <>
+                        <div>
+                          <p className="text-xs text-muted">Trips</p>
+                          <p className="text-sm font-medium text-ink">
+                            {entry.confirmedTrips}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted">Pending</p>
+                          <p className="text-sm text-muted">
+                            {entry.pendingCount}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted">Sentences</p>
+                          <p className="text-sm text-muted">
+                            {entry.submissionsCount}
+                          </p>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <p className="text-xs text-muted">Votes</p>
+                          <p className="text-sm font-medium text-ink">
+                            {entry.votesCast ?? 0}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted">Trips</p>
+                          <p className="text-sm text-muted">
+                            {entry.confirmedTrips}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted">Sentences</p>
+                          <p className="text-sm text-muted">
+                            {entry.submissionsCount}
+                          </p>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
               ))}
@@ -204,37 +293,72 @@ export default function LeaderboardPage() {
                 <tr className="border-b border-rule text-xs font-medium text-muted">
                   <th className="py-4 px-5">Rank</th>
                   <th className="py-4 px-5">Player</th>
-                  <th className="py-4 px-5 text-right">Confirmed trips</th>
-                  <th className="py-4 px-5 text-right">Pending</th>
-                  <th className="py-4 px-5 text-right">Sentences</th>
+                  {activeTab === "trippers" ? (
+                    <>
+                      <th className="py-4 px-5 text-right">Confirmed trips</th>
+                      <th className="py-4 px-5 text-right">Pending</th>
+                      <th className="py-4 px-5 text-right">Sentences</th>
+                    </>
+                  ) : (
+                    <>
+                      <th className="py-4 px-5 text-right">Votes cast</th>
+                      <th className="py-4 px-5 text-right">Confirmed trips</th>
+                      <th className="py-4 px-5 text-right">Sentences</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-rule text-sm">
-                {entries.map((entry, idx) => (
+                {displayedEntries.map((entry, idx) => (
                   <tr
-                    key={entry.playerId}
+                    key={`${activeTab}-${entry.playerId}`}
                     className={
-                      entry.isCurrentPlayer ? "bg-[var(--color-gold-pale)]/40" : ""
+                      entry.isCurrentPlayer
+                        ? "bg-[var(--color-gold-pale)]/40"
+                        : ""
                     }
                   >
                     <td className="py-4 px-5 text-muted num">{idx + 1}</td>
                     <td className="py-4 px-5 font-medium text-ink">
-                      {entry.nickname}
-                      {entry.isCurrentPlayer && (
-                        <span className="ml-2 text-xs text-[var(--color-olive)]">
-                          (You)
-                        </span>
-                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span>{entry.nickname}</span>
+                        {entry.isCurrentPlayer && (
+                          <span className="text-xs text-[var(--color-olive)]">
+                            (You)
+                          </span>
+                        )}
+                        {entry.rankTitle && (
+                          <span className="rounded-pill bg-paper border border-rule px-2.5 py-0.5 text-xs font-normal text-[var(--color-stone)]">
+                            {entry.rankTitle}
+                          </span>
+                        )}
+                      </div>
                     </td>
-                    <td className="py-4 px-5 text-right font-medium text-ink num">
-                      {entry.confirmedTrips}
-                    </td>
-                    <td className="py-4 px-5 text-right text-muted num">
-                      {entry.pendingCount}
-                    </td>
-                    <td className="py-4 px-5 text-right text-muted num">
-                      {entry.submissionsCount}
-                    </td>
+                    {activeTab === "trippers" ? (
+                      <>
+                        <td className="py-4 px-5 text-right font-medium text-ink num">
+                          {entry.confirmedTrips}
+                        </td>
+                        <td className="py-4 px-5 text-right text-muted num">
+                          {entry.pendingCount}
+                        </td>
+                        <td className="py-4 px-5 text-right text-muted num">
+                          {entry.submissionsCount}
+                        </td>
+                      </>
+                    ) : (
+                      <>
+                        <td className="py-4 px-5 text-right font-medium text-ink num">
+                          {entry.votesCast ?? 0}
+                        </td>
+                        <td className="py-4 px-5 text-right text-muted num">
+                          {entry.confirmedTrips}
+                        </td>
+                        <td className="py-4 px-5 text-right text-muted num">
+                          {entry.submissionsCount}
+                        </td>
+                      </>
+                    )}
                   </tr>
                 ))}
               </tbody>

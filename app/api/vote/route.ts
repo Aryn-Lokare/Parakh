@@ -96,7 +96,9 @@ export async function POST(request: NextRequest) {
     const [{ data: sentence }, { data: clip }] = await Promise.all([
       supabase
         .from("sentences")
-        .select("id, source, player_id, status, safety_status, is_approved_for_voting")
+        .select(
+          "id, source, player_id, author_nickname, status, safety_status, is_approved_for_voting",
+        )
         .eq("id", body.sentenceId)
         .maybeSingle(),
       supabase
@@ -262,6 +264,16 @@ export async function POST(request: NextRequest) {
       hidden,
       publishedToVote,
       tripConfirmed: Boolean(tripRes?.confirmed),
+      crowdStats: !isSelfVote
+        ? {
+            total: Number(tripRes?.other_total ?? 0),
+            wrong: Number(tripRes?.other_wrong ?? 0),
+            authorNickname:
+              sentence.author_nickname && sentence.author_nickname !== "Player"
+                ? sentence.author_nickname
+                : null,
+          }
+        : undefined,
       awardedShots,
       shotsLeft,
       totalVotes,

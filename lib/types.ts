@@ -107,6 +107,8 @@ export interface LeaderboardEntry {
   confirmedTrips: number;
   pendingCount: number;
   submissionsCount: number;
+  votesCast?: number;
+  rankTitle?: string;
   isCurrentPlayer?: boolean;
 }
 
@@ -114,6 +116,7 @@ export interface LeaderboardResponse {
   configured: boolean;
   migrationNeeded?: boolean;
   entries: LeaderboardEntry[];
+  judgeEntries?: LeaderboardEntry[];
   currentPlayer: LeaderboardEntry | null;
 }
 

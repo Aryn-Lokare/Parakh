@@ -66,9 +66,15 @@ export async function GET() {
         : { data: [] };
 
     const voteStats = new Map<string, { total: number; wrong: number }>();
+    const creatorVotes = new Map<string, string>();
     for (const v of voteRows ?? []) {
-      if (v.player_id && v.player_id === player.id) continue;
       const sid = v.sentence_id as string;
+      if (v.player_id && v.player_id === player.id) {
+        if (v.verdict === "correct" || v.verdict === "wrong") {
+          creatorVotes.set(sid, v.verdict);
+        }
+        continue;
+      }
       const entry = voteStats.get(sid) ?? { total: 0, wrong: 0 };
       entry.total += 1;
       if (v.verdict === "wrong") entry.wrong += 1;
@@ -78,6 +84,12 @@ export async function GET() {
     const usedToday = dailyRow?.generations_count ?? 0;
     const dailyCapReached = usedToday >= dailyCap;
     const voteCount = totalPlayerVotes ?? 0;
+    const dailyChallengeCompletedToday = (recentRows ?? []).some(
+      (r) =>
+        Boolean(r.is_daily_challenge) &&
+        typeof r.created_at === "string" &&
+        r.created_at.slice(0, 10) === today,
+    );
 
     const recentSubmissions = (recentRows ?? []).map((row) => {
       const clip = Array.isArray(row.clips) ? row.clips[0] : null;
@@ -108,6 +120,9 @@ export async function GET() {
         status: row.status,
         isDailyChallenge: Boolean(row.is_daily_challenge),
         outcome,
+        crowdTotal: stats.total,
+        crowdWrong: stats.wrong,
+        creatorVerdict: creatorVotes.get(row.id as string) ?? null,
         audioUrl: clip ? getClipPublicUrl(clip.audio_path) : null,
         saarasTranscript: clip?.saaras_transcript ?? null,
         saarasFlagged: clip?.saaras_flagged ?? false,
@@ -132,6 +147,7 @@ export async function GET() {
         dailyCapReached,
         dailyRemaining: Math.max(0, dailyCap - usedToday),
         dailyChallenge: getTodayDailyChallenge(),
+        dailyChallengeCompletedToday,
         recentSubmissions,
       },
       { headers: { "Cache-Control": "no-store" } },

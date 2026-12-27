@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AudioPlayer } from "@/components/AudioPlayer";
+import { ShotProgressPips } from "@/components/ShotProgressPips";
 import type { DailyChallenge } from "@/lib/daily-challenge";
 import {
   countWords,
@@ -11,6 +12,12 @@ import {
   validateNickname,
 } from "@/lib/game-validation";
 import { detectLanguageLocally } from "@/lib/language-detect";
+import { playBonusChime, playVoteTick } from "@/lib/sound-cues";
+import {
+  analyzeTrapIngredients,
+  TRAP_RECIPES,
+  type TrapRecipe,
+} from "@/lib/trap-analyzer";
 import {
   LANGUAGES,
   LANGUAGE_LABELS,
@@ -58,6 +65,9 @@ interface SubmissionResult {
   autoDetected?: boolean;
   status: string;
   outcome?: string;
+  crowdTotal?: number;
+  crowdWrong?: number;
+  creatorVerdict?: string | null;
   isDailyChallenge?: boolean;
   audioUrl: string | null;
   duplicate?: boolean;
@@ -138,6 +148,7 @@ export function TripTheVoiceGame() {
   const [dailyChallenge, setDailyChallenge] = useState<DailyChallenge | null>(
     null,
   );
+  const [dailyDoneToday, setDailyDoneToday] = useState(false);
   const [isDailyChallenge, setIsDailyChallenge] = useState(false);
 
   // Speech input state
@@ -241,6 +252,7 @@ export function TripTheVoiceGame() {
           }
           setDailyCapReached(Boolean(json.dailyCapReached));
           setDailyChallenge(json.dailyChallenge ?? null);
+          setDailyDoneToday(Boolean(json.dailyChallengeCompletedToday));
           setRecent(json.recentSubmissions ?? []);
         }
       })
@@ -281,6 +293,16 @@ export function TripTheVoiceGame() {
       setText(EXAMPLE_BY_LANG[nextLang]);
       setIsDailyChallenge(false);
     }
+  };
+
+  const handleApplyRecipe = (recipe: TrapRecipe) => {
+    setLanguage(recipe.language);
+    setSpokenDetectedLang(null);
+    setIsDailyChallenge(false);
+    setText(recipe.sentence);
+    saveDraftToSession(recipe.sentence);
+    setMicBanner(null);
+    setErrorMsg(null);
   };
 
   const handleToggleDailyChallenge = () => {
@@ -566,6 +588,7 @@ export function TripTheVoiceGame() {
   };
 
   const wordCount = countWords(text);
+  const trapAnalysis = analyzeTrapIngredients(text);
   const previewDetectedLang: LanguageKey | null =
     language === "auto" && text.trim().length > 0
       ? detectLanguageLocally(text, spokenDetectedLang ?? undefined)
@@ -628,6 +651,9 @@ export function TripTheVoiceGame() {
             : data.isApprovedForVoting
               ? "Pending (0/3 votes)"
               : "Needs your vote",
+        crowdTotal: 0,
+        crowdWrong: 0,
+        creatorVerdict: null,
         audioUrl: data.audioUrl,
         duplicate: Boolean(data.duplicate),
       };
@@ -641,6 +667,10 @@ export function TripTheVoiceGame() {
       setLatestVoteSaved(Boolean(data.isApprovedForVoting || data.duplicate));
       setMicBanner(null);
       saveDraftToSession("");
+      if (isDailyChallenge && !data.duplicate) {
+        setDailyDoneToday(true);
+      }
+      playVoteTick();
       if (!data.duplicate) {
         setRecent((prev) => [
           result,
@@ -692,9 +722,12 @@ export function TripTheVoiceGame() {
       }
 
       handleSetSelfImpression(latestResult.sentenceId, latestVerdict);
+      playBonusChime();
       setLatestVoteSaved(true);
       setLatestResult((prev) =>
-        prev ? { ...prev, isApprovedForVoting: true } : prev,
+        prev
+          ? { ...prev, isApprovedForVoting: true, creatorVerdict: latestVerdict }
+          : prev,
       );
       setRecent((prev) =>
         prev.map((item) =>
@@ -702,6 +735,7 @@ export function TripTheVoiceGame() {
             ? {
                 ...item,
                 isApprovedForVoting: true,
+                creatorVerdict: latestVerdict,
                 outcome: "Pending (0/3 votes)",
               }
             : item,
@@ -850,13 +884,12 @@ export function TripTheVoiceGame() {
                   })}
                 </div>
 
-                <span className="inline-flex items-center rounded-pill bg-[var(--color-gold-pale)] px-3.5 py-1.5 text-xs font-medium text-[var(--color-clay)] num mx-auto sm:mx-0">
-                  {loadingState
-                    ? "Loading shots…"
-                    : dailyCapReached
-                      ? "New shots tomorrow"
-                      : `${shots} ${shots === 1 ? "shot" : "shots"} left (${votesTowardNextShot}/5 votes for +1 shot)`}
-                </span>
+                <ShotProgressPips
+                  shots={shots}
+                  votesTowardNextShot={votesTowardNextShot}
+                  dailyCapReached={dailyCapReached}
+                  loading={loadingState}
+                />
               </div>
 
               <div className="space-y-3">
@@ -876,12 +909,16 @@ export function TripTheVoiceGame() {
                         className={`rounded-pill px-4 min-h-[40px] text-xs font-medium whitespace-nowrap cursor-pointer transition-colors duration-150 ${
                           isDailyChallenge
                             ? "bg-[var(--color-gold-pale)] text-[var(--color-clay)] border border-[var(--color-gold)]/40"
-                            : "bg-paper text-[var(--color-stone)] border border-rule hover:bg-paper-2"
+                            : dailyDoneToday
+                              ? "bg-[var(--color-sage-pale)] text-[var(--color-olive)] border border-rule"
+                              : "bg-paper text-[var(--color-stone)] border border-rule hover:bg-paper-2"
                         }`}
                       >
                         {isDailyChallenge
-                          ? "Daily challenge active"
-                          : "Daily challenge"}
+                          ? "Daily quest active"
+                          : dailyDoneToday
+                            ? "Daily quest done"
+                            : "Daily quest"}
                       </button>
                     )}
 
@@ -941,6 +978,25 @@ export function TripTheVoiceGame() {
                   </p>
                 )}
 
+                {/* Trap starter recipes for fast one-tap testing */}
+                <div
+                  className="flex flex-wrap items-center gap-1.5"
+                  role="group"
+                  aria-label="Try a trap starter"
+                >
+                  <span className="text-xs text-muted mr-1">Try a trap:</span>
+                  {TRAP_RECIPES.map((recipe) => (
+                    <button
+                      key={recipe.id}
+                      type="button"
+                      onClick={() => handleApplyRecipe(recipe)}
+                      className="rounded-pill border border-rule bg-paper hover:bg-paper-2 text-[var(--color-stone)] px-3 min-h-[34px] text-xs font-medium whitespace-nowrap cursor-pointer transition-colors duration-150 active:translate-y-px"
+                    >
+                      {recipe.label}
+                    </button>
+                  ))}
+                </div>
+
                 <textarea
                   id="play-sentence-input"
                   rows={3}
@@ -971,6 +1027,28 @@ export function TripTheVoiceGame() {
                     {wordCount} words, {text.trim().length}/{MAX_SENTENCE_CHARS}{" "}
                     chars
                   </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <span
+                    className={`rounded-pill px-2.5 py-0.5 text-xs font-medium ${
+                      trapAnalysis.tier === "Strong trap"
+                        ? "bg-[var(--color-sage-pale)] text-[var(--color-olive)]"
+                        : trapAnalysis.tier === "Good trap"
+                          ? "bg-[var(--color-gold-pale)] text-[var(--color-clay)]"
+                          : "bg-paper text-muted border border-rule"
+                    }`}
+                  >
+                    {trapAnalysis.tier}
+                  </span>
+                  {trapAnalysis.traits.map((trait) => (
+                    <span
+                      key={trait}
+                      className="rounded-pill border border-rule bg-paper px-2.5 py-0.5 text-xs text-[var(--color-stone)]"
+                    >
+                      {trait}
+                    </span>
+                  ))}
                 </div>
               </div>
 
@@ -1275,20 +1353,35 @@ export function TripTheVoiceGame() {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {visibleRecent.map((item, idx) => {
-                  const selfChoice = selfImpressions[item.sentenceId];
+                  const selfChoice =
+                    item.creatorVerdict ?? selfImpressions[item.sentenceId];
+                  const crowdTotal = item.crowdTotal ?? 0;
+                  const crowdWrong = item.crowdWrong ?? 0;
+                  const isConfirmedTrip =
+                    item.status === "public" &&
+                    crowdTotal >= 3 &&
+                    crowdWrong > crowdTotal / 2;
                   return (
                     <article
                       key={item.sentenceId}
-                      className={`h-full rounded-card border bg-surface shadow-card p-5 flex flex-col justify-between gap-4 ${
-                        idx === 0
-                          ? "border-[var(--color-accent)]"
-                          : "border-rule"
+                      className={`h-full rounded-card border bg-surface shadow-card p-5 flex flex-col justify-between gap-4 min-w-0 ${
+                        isConfirmedTrip
+                          ? "border-[var(--color-olive)]"
+                          : idx === 0
+                            ? "border-[var(--color-accent)]"
+                            : "border-rule"
                       }`}
                     >
-                      <div className="space-y-3">
+                      <div className="space-y-3 min-w-0">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                           <span>{LANGUAGE_LABELS[item.language]}</span>
-                          <span className="rounded-pill bg-paper px-2.5 py-0.5 text-[var(--color-stone)]">
+                          <span
+                            className={`rounded-pill px-2.5 py-0.5 font-medium ${
+                              isConfirmedTrip
+                                ? "bg-[var(--color-sage-pale)] text-[var(--color-olive)]"
+                                : "bg-paper text-[var(--color-stone)]"
+                            }`}
+                          >
                             {item.outcome ?? item.status}
                           </span>
                         </div>
@@ -1296,6 +1389,42 @@ export function TripTheVoiceGame() {
                         <p className="text-sm sm:text-base leading-[1.5] text-ink break-words">
                           {item.text}
                         </p>
+
+                        {item.status === "public" && item.isApprovedForVoting !== false && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-well)] bg-paper px-3 py-2 text-xs num">
+                            <span className="inline-flex items-center gap-1.5 text-[var(--color-stone)]">
+                              <span
+                                className="inline-flex items-center gap-1"
+                                aria-label={`${Math.min(3, crowdTotal)} of 3 crowd votes`}
+                              >
+                                {[0, 1, 2].map((pip) => (
+                                  <span
+                                    key={pip}
+                                    aria-hidden="true"
+                                    className={`w-2 h-2 rounded-full ${
+                                      pip < crowdTotal
+                                        ? crowdWrong > crowdTotal / 2
+                                          ? "bg-[var(--color-clay)]"
+                                          : "bg-[var(--color-stone)]"
+                                        : "bg-paper-3"
+                                    }`}
+                                  />
+                                ))}
+                              </span>
+                              <span>
+                                Crowd {crowdTotal}/3 ({crowdWrong} wrong)
+                              </span>
+                            </span>
+                            {selfChoice && (
+                              <span className="text-muted">
+                                You:{" "}
+                                {selfChoice === "wrong"
+                                  ? "Slipped"
+                                  : "Right"}
+                              </span>
+                            )}
+                          </div>
+                        )}
 
                         {item.audioUrl && (
                           <AudioPlayer
