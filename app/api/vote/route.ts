@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
     const [{ data: sentence }, { data: clip }] = await Promise.all([
       supabase
         .from("sentences")
-        .select("id, source, player_id, status, safety_status")
+        .select("id, source, player_id, status, safety_status, is_approved_for_voting")
         .eq("id", body.sentenceId)
         .maybeSingle(),
       supabase
@@ -120,11 +120,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (playerId && sentence.player_id && sentence.player_id === playerId) {
-      const ownRes = NextResponse.json(
-        { error: "You cannot vote on your own sentence." },
-        { status: 403 },
-      );
+    const isSelfVote = Boolean(
+      playerId && sentence.player_id && sentence.player_id === playerId,
+    );
+    if (isSelfVote && sentence.is_approved_for_voting) {
+      const ownRes = NextResponse.json({
+        ok: true,
+        alreadyVoted: true,
+        publishedToVote: true,
+        awardedShots: 0,
+      });
       if (newPlayerToken) attachPlayerCookie(ownRes, newPlayerToken);
       return ownRes;
     }
@@ -206,6 +211,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: insertErr.message }, { status: 400 });
     }
 
+    let publishedToVote = Boolean(sentence.is_approved_for_voting);
+    if (
+      isSelfVote &&
+      !publishedToVote &&
+      sentence.status === "public" &&
+      sentence.safety_status === "safe"
+    ) {
+      const { error: approveErr } = await supabase
+        .from("sentences")
+        .update({ is_approved_for_voting: true })
+        .eq("id", body.sentenceId)
+        .eq("player_id", playerId);
+      if (!approveErr) {
+        publishedToVote = true;
+      }
+    }
+
     let hidden = false;
     if (wrongReason === "unfair") {
       const { data: hideRes } = await supabase.rpc(
@@ -222,7 +244,7 @@ export async function POST(request: NextRequest) {
     let awardedShots = 0;
     let shotsLeft: number | undefined;
     let totalVotes: number | undefined;
-    if (playerId) {
+    if (playerId && !isSelfVote) {
       const { data: bonusRes } = await supabase.rpc("award_vote_bonus_shot", {
         p_player_id: playerId,
       });
@@ -238,6 +260,7 @@ export async function POST(request: NextRequest) {
     const okRes = NextResponse.json({
       ok: true,
       hidden,
+      publishedToVote,
       tripConfirmed: Boolean(tripRes?.confirmed),
       awardedShots,
       shotsLeft,

@@ -182,7 +182,7 @@ export async function POST(request: NextRequest) {
   let dupQuery = supabase
     .from("sentences")
     .select(
-      "id, player_id, text, language, status, clips(id, audio_path, saaras_transcript, saaras_flagged)",
+      "id, player_id, text, language, status, is_approved_for_voting, clips(id, audio_path, saaras_transcript, saaras_flagged)",
     )
     .eq("normalized_text", normalizedText)
     .eq("source", "visitor")
@@ -205,6 +205,8 @@ export async function POST(request: NextRequest) {
         ok: true,
         duplicate: true,
         sentenceId: visibleDup.id,
+        clipId: clip.id,
+        isApprovedForVoting: Boolean(visibleDup.is_approved_for_voting),
         text: visibleDup.text,
         language: visibleDup.language,
         status: visibleDup.status,
@@ -327,7 +329,8 @@ export async function POST(request: NextRequest) {
   );
   const sentenceStatus = safety.verdict === "safe" ? "public" : "review";
   const safetyStatus = safety.verdict === "safe" ? "safe" : "unsure";
-  const approvedForVoting = safety.verdict === "safe";
+  // Wait for the creator to listen and cast their initial vote on /play before listing on /vote
+  const approvedForVoting = false;
   let createdSentenceId: string | null = null;
 
   try {
@@ -408,6 +411,8 @@ export async function POST(request: NextRequest) {
       ok: true,
       duplicate: false,
       sentenceId: createdSentenceId,
+      clipId,
+      isApprovedForVoting: false,
       text,
       language: resolvedLanguage,
       autoDetected: isAuto,

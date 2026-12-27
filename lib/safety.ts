@@ -73,11 +73,20 @@ function parseSafetyAndLanguageJson(
         ? parsed.verdict
         : "unsure";
 
-    const detectedLanguage: LanguageKey =
+    let detectedLanguage: LanguageKey =
       typeof parsed.language === "string" &&
       VALID_LANGS.has(parsed.language as LanguageKey)
         ? (parsed.language as LanguageKey)
         : fallbackLanguage;
+
+    // Pure Devanagari text without Latin words cannot be Hinglish or Marathi-English
+    if (
+      /[\u0900-\u097F]/.test(fallbackText) &&
+      !/\b[a-zA-Z]{2,}\b/.test(fallbackText) &&
+      (detectedLanguage === "hinglish" || detectedLanguage === "marathi_english")
+    ) {
+      detectedLanguage = fallbackLanguage;
+    }
 
     return {
       verdict,

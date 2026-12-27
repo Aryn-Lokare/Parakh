@@ -11,7 +11,13 @@ import {
   validateNickname,
 } from "@/lib/game-validation";
 import { detectLanguageLocally } from "@/lib/language-detect";
-import { LANGUAGES, LANGUAGE_LABELS, type LanguageKey } from "@/lib/types";
+import {
+  LANGUAGES,
+  LANGUAGE_LABELS,
+  type LanguageKey,
+  type VisitorVerdict,
+  type WrongReasonKey,
+} from "@/lib/types";
 
 type LanguageMode = "auto" | LanguageKey;
 
@@ -45,6 +51,8 @@ interface BrowserWindowWithSpeech extends Window {
 
 interface SubmissionResult {
   sentenceId: string;
+  clipId?: string | null;
+  isApprovedForVoting?: boolean;
   text: string;
   language: LanguageKey;
   autoDetected?: boolean;
@@ -53,6 +61,30 @@ interface SubmissionResult {
   isDailyChallenge?: boolean;
   audioUrl: string | null;
   duplicate?: boolean;
+}
+
+const WRONG_REASON_OPTIONS: { key: WrongReasonKey; label: string }[] = [
+  { key: "number", label: "Number" },
+  { key: "name", label: "Name" },
+  { key: "pronunciation", label: "Pronunciation" },
+  { key: "unfair", label: "Unfair sentence" },
+];
+
+const VOTER_SESSION_KEY = "parakh_voter_session";
+
+function getOrCreateVoterSessionId(): string {
+  try {
+    const existing = window.localStorage.getItem(VOTER_SESSION_KEY);
+    if (existing && existing.length >= 8) return existing;
+    const created =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    window.localStorage.setItem(VOTER_SESSION_KEY, created);
+    return created;
+  } catch {
+    return `play-${Date.now()}`;
+  }
 }
 
 const EXAMPLE_BY_LANG: Record<LanguageKey, string> = {
@@ -138,6 +170,16 @@ export function TripTheVoiceGame() {
   const [latestResult, setLatestResult] = useState<SubmissionResult | null>(
     null,
   );
+  const [latestClipFinished, setLatestClipFinished] = useState(false);
+  const [latestVerdict, setLatestVerdict] = useState<VisitorVerdict | null>(
+    null,
+  );
+  const [latestWrongReason, setLatestWrongReason] =
+    useState<WrongReasonKey | null>(null);
+  const [latestVoteNote, setLatestVoteNote] = useState("");
+  const [submittingLatestVote, setSubmittingLatestVote] = useState(false);
+  const [latestVoteSaved, setLatestVoteSaved] = useState(false);
+  const [latestVoteError, setLatestVoteError] = useState<string | null>(null);
   const [recent, setRecent] = useState<SubmissionResult[]>([]);
   const [showAllRecent, setShowAllRecent] = useState(false);
   const [selfImpressions, setSelfImpressions] = useState<
@@ -573,6 +615,8 @@ export function TripTheVoiceGame() {
 
       const result: SubmissionResult = {
         sentenceId: data.sentenceId,
+        clipId: data.clipId ?? null,
+        isApprovedForVoting: Boolean(data.isApprovedForVoting),
         text: data.text,
         language: data.language,
         autoDetected: Boolean(data.autoDetected),
@@ -581,12 +625,20 @@ export function TripTheVoiceGame() {
         outcome:
           data.status === "review"
             ? "Waiting for review (private)"
-            : "Pending (0/3 votes)",
+            : data.isApprovedForVoting
+              ? "Pending (0/3 votes)"
+              : "Needs your vote",
         audioUrl: data.audioUrl,
         duplicate: Boolean(data.duplicate),
       };
 
       setLatestResult(result);
+      setLatestClipFinished(false);
+      setLatestVerdict(null);
+      setLatestWrongReason(null);
+      setLatestVoteNote("");
+      setLatestVoteError(null);
+      setLatestVoteSaved(Boolean(data.isApprovedForVoting || data.duplicate));
       setMicBanner(null);
       saveDraftToSession("");
       if (!data.duplicate) {
@@ -599,6 +651,66 @@ export function TripTheVoiceGame() {
       setErrorMsg("Network error while generating voice. Your text is saved.");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleVoteLatestClip = async () => {
+    if (
+      !latestResult ||
+      !latestResult.clipId ||
+      !latestClipFinished ||
+      !latestVerdict ||
+      submittingLatestVote ||
+      latestVoteSaved
+    ) {
+      return;
+    }
+
+    setSubmittingLatestVote(true);
+    setLatestVoteError(null);
+
+    try {
+      const sessionId = getOrCreateVoterSessionId();
+      const res = await fetch("/api/vote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ballotType: "single",
+          sentenceId: latestResult.sentenceId,
+          clipAId: latestResult.clipId,
+          verdict: latestVerdict,
+          wrongReason: latestVerdict === "wrong" ? latestWrongReason : null,
+          reason: latestVoteNote,
+          sessionId,
+          playedBoth: latestClipFinished,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setLatestVoteError(data?.error ?? "Could not save your vote.");
+        return;
+      }
+
+      handleSetSelfImpression(latestResult.sentenceId, latestVerdict);
+      setLatestVoteSaved(true);
+      setLatestResult((prev) =>
+        prev ? { ...prev, isApprovedForVoting: true } : prev,
+      );
+      setRecent((prev) =>
+        prev.map((item) =>
+          item.sentenceId === latestResult.sentenceId
+            ? {
+                ...item,
+                isApprovedForVoting: true,
+                outcome: "Pending (0/3 votes)",
+              }
+            : item,
+        ),
+      );
+    } catch {
+      setLatestVoteError("Network error while saving vote.");
+    } finally {
+      setSubmittingLatestVote(false);
     }
   };
 
@@ -951,6 +1063,7 @@ export function TripTheVoiceGame() {
 
           {/* 3. Centered Answer AI gives Section */}
           <section
+            id="voice-response-section"
             aria-label="Voice playback"
             className="max-w-[820px] mx-auto rounded-card border border-rule bg-surface shadow-card p-6 sm:p-8"
           >
@@ -985,6 +1098,8 @@ export function TripTheVoiceGame() {
                     key={latestResult.sentenceId}
                     label="Play voice clip"
                     src={latestResult.audioUrl}
+                    hasFinished={latestClipFinished}
+                    onFinished={() => setLatestClipFinished(true)}
                   />
                 ) : (
                   <p className="text-sm text-[var(--color-error)]">
@@ -992,18 +1107,129 @@ export function TripTheVoiceGame() {
                   </p>
                 )}
 
-                {latestResult.status === "review" && (
+                {latestResult.status === "review" ? (
                   <p className="text-sm text-muted">
                     Held for a quick check. You can hear it now, and it stays
                     private until approved.
                   </p>
-                )}
+                ) : latestResult.clipId && !latestVoteSaved ? (
+                  <div className="rounded-[var(--radius-well)] border border-rule bg-paper/70 p-5 space-y-4 animate-fade-rise">
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium text-ink">
+                        Vote on your clip to send it to /vote
+                      </p>
+                      <p className="text-xs text-muted">
+                        {latestClipFinished
+                          ? "Did the voice say it right?"
+                          : "Listen to the full clip above to unlock voting."}
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {(
+                        [
+                          { key: "correct", label: "Said correctly" },
+                          { key: "wrong", label: "Something is wrong" },
+                        ] as const
+                      ).map((opt) => {
+                        const selected = latestVerdict === opt.key;
+                        return (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            disabled={!latestClipFinished || submittingLatestVote}
+                            onClick={() => {
+                              setLatestVerdict(opt.key);
+                              if (opt.key === "correct") {
+                                setLatestWrongReason(null);
+                              }
+                            }}
+                            className={`rounded-pill px-4 min-h-[44px] text-sm font-medium whitespace-nowrap transition-colors duration-[var(--dur-short)] ease-[var(--ease-out)] active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed ${
+                              selected
+                                ? opt.key === "wrong"
+                                  ? "bg-[var(--color-clay)] text-[var(--color-on-stone)]"
+                                  : "bg-[var(--color-stone)] text-[var(--color-on-stone)]"
+                                : "bg-surface border border-rule text-[var(--color-stone)] hover:bg-paper-2 cursor-pointer"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {latestVerdict === "wrong" && (
+                      <div className="space-y-3 animate-fade-rise">
+                        <div className="flex flex-wrap gap-2">
+                          {WRONG_REASON_OPTIONS.map((opt) => {
+                            const selected = latestWrongReason === opt.key;
+                            return (
+                              <button
+                                key={opt.key}
+                                type="button"
+                                disabled={submittingLatestVote}
+                                onClick={() =>
+                                  setLatestWrongReason(
+                                    selected ? null : opt.key,
+                                  )
+                                }
+                                className={`rounded-pill px-3.5 min-h-[38px] text-xs font-medium whitespace-nowrap cursor-pointer transition-colors duration-150 ${
+                                  selected
+                                    ? "bg-[var(--color-stone)] text-[var(--color-on-stone)]"
+                                    : "bg-surface border border-rule text-[var(--color-stone)] hover:bg-paper-2"
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <input
+                          type="text"
+                          maxLength={300}
+                          value={latestVoteNote}
+                          onChange={(e) => setLatestVoteNote(e.target.value)}
+                          placeholder="Add an optional note about what slipped"
+                          className="w-full h-11 rounded-[var(--radius-well)] border border-rule bg-surface px-3.5 text-sm text-ink placeholder:text-muted focus:outline-2 focus:outline-focus"
+                        />
+                      </div>
+                    )}
+
+                    {latestVoteError && (
+                      <p
+                        className="text-xs text-[var(--color-error)]"
+                        role="alert"
+                      >
+                        {latestVoteError}
+                      </p>
+                    )}
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        disabled={
+                          !latestClipFinished ||
+                          latestVerdict === null ||
+                          submittingLatestVote
+                        }
+                        onClick={handleVoteLatestClip}
+                        className="w-full sm:w-auto inline-flex items-center justify-center rounded-pill bg-accent hover:bg-accent-hover text-accent-ink text-sm font-medium px-6 min-h-[44px] whitespace-nowrap cursor-pointer transition-colors duration-[var(--dur-short)] ease-[var(--ease-out)] active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {submittingLatestVote
+                          ? "Sending…"
+                          : "Submit vote and post to /vote"}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
 
                 <div className="pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-rule">
                   <span className="text-sm text-muted">
-                    {shots <= 0
-                      ? `No shots left. Vote on ${votesNeeded} more clips to earn your next shot.`
-                      : "Hear clips from other players and cast your vote."}
+                    {latestVoteSaved
+                      ? "Your clip is live on /vote. Listen to other players too."
+                      : shots <= 0
+                        ? `No shots left. Vote on ${votesNeeded} more clips to earn your next shot.`
+                        : "Hear clips from other players and cast your vote."}
                   </span>
                   <Link
                     href="/vote"
@@ -1081,35 +1307,68 @@ export function TripTheVoiceGame() {
                       </div>
 
                       <div className="pt-3 border-t border-rule space-y-2">
-                        <p className="text-xs text-muted">Your quick check</p>
-                        <div className="grid grid-cols-2 gap-2">
+                        {item.status === "public" &&
+                        item.isApprovedForVoting === false &&
+                        item.clipId ? (
                           <button
                             type="button"
-                            onClick={() =>
-                              handleSetSelfImpression(item.sentenceId, "correct")
-                            }
-                            className={`rounded-pill px-3 min-h-[38px] text-xs font-medium whitespace-nowrap cursor-pointer transition-colors duration-150 ${
-                              selfChoice === "correct"
-                                ? "bg-[var(--color-stone)] text-[var(--color-on-stone)]"
-                                : "bg-paper border border-rule text-[var(--color-stone)] hover:bg-paper-2"
-                            }`}
+                            onClick={() => {
+                              setLatestResult(item);
+                              setLatestClipFinished(false);
+                              setLatestVerdict(null);
+                              setLatestWrongReason(null);
+                              setLatestVoteNote("");
+                              setLatestVoteError(null);
+                              setLatestVoteSaved(false);
+                              document
+                                .getElementById("voice-response-section")
+                                ?.scrollIntoView({ behavior: "smooth" });
+                            }}
+                            className="w-full rounded-pill bg-accent hover:bg-accent-hover text-accent-ink px-4 min-h-[40px] text-xs font-medium whitespace-nowrap cursor-pointer transition-colors duration-150"
                           >
-                            Sounded right
+                            Vote and post to /vote
                           </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleSetSelfImpression(item.sentenceId, "wrong")
-                            }
-                            className={`rounded-pill px-3 min-h-[38px] text-xs font-medium whitespace-nowrap cursor-pointer transition-colors duration-150 ${
-                              selfChoice === "wrong"
-                                ? "bg-[var(--color-clay)] text-[var(--color-on-stone)]"
-                                : "bg-paper border border-rule text-[var(--color-stone)] hover:bg-paper-2"
-                            }`}
-                          >
-                            Voice slipped
-                          </button>
-                        </div>
+                        ) : (
+                          <>
+                            <p className="text-xs text-muted">
+                              Your quick check
+                            </p>
+                            <div className="grid grid-cols-2 gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleSetSelfImpression(
+                                    item.sentenceId,
+                                    "correct",
+                                  )
+                                }
+                                className={`rounded-pill px-3 min-h-[38px] text-xs font-medium whitespace-nowrap cursor-pointer transition-colors duration-150 ${
+                                  selfChoice === "correct"
+                                    ? "bg-[var(--color-stone)] text-[var(--color-on-stone)]"
+                                    : "bg-paper border border-rule text-[var(--color-stone)] hover:bg-paper-2"
+                                }`}
+                              >
+                                Sounded right
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleSetSelfImpression(
+                                    item.sentenceId,
+                                    "wrong",
+                                  )
+                                }
+                                className={`rounded-pill px-3 min-h-[38px] text-xs font-medium whitespace-nowrap cursor-pointer transition-colors duration-150 ${
+                                  selfChoice === "wrong"
+                                    ? "bg-[var(--color-clay)] text-[var(--color-on-stone)]"
+                                    : "bg-paper border border-rule text-[var(--color-stone)] hover:bg-paper-2"
+                                }`}
+                              >
+                                Voice slipped
+                              </button>
+                            </div>
+                          </>
+                        )}
                       </div>
                     </article>
                   );

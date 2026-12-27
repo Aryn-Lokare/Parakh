@@ -43,7 +43,7 @@ export async function GET() {
         supabase
           .from("sentences")
           .select(
-            "id, text, language, status, trip_rewarded, is_daily_challenge, created_at, clips(id, audio_path, saaras_transcript, saaras_flagged)",
+            "id, text, language, status, is_approved_for_voting, trip_rewarded, is_daily_challenge, created_at, clips(id, audio_path, saaras_transcript, saaras_flagged)",
           )
           .eq("player_id", player.id)
           .eq("source", "visitor")
@@ -89,6 +89,8 @@ export async function GET() {
         outcome = "Hidden after reports";
       } else if (row.status === "rejected") {
         outcome = "Rejected";
+      } else if (!row.is_approved_for_voting) {
+        outcome = "Needs your vote";
       } else if (stats.total >= 3 && stats.wrong > stats.total / 2) {
         outcome = "Confirmed trip (+3 shots)";
       } else if (stats.total >= 3) {
@@ -99,6 +101,8 @@ export async function GET() {
 
       return {
         sentenceId: row.id,
+        clipId: clip?.id ?? null,
+        isApprovedForVoting: Boolean(row.is_approved_for_voting),
         text: row.text,
         language: row.language,
         status: row.status,
