@@ -22,6 +22,94 @@ import {
 import { LANGUAGES, type LanguageKey } from "@/lib/types";
 
 const VALID_LANGUAGES = new Set<LanguageKey>(LANGUAGES.map((l) => l.key));
+const SUBMIT_WINDOW_MS = 60 * 60 * 1000;
+const submitMemoryMap = new Map<string, number[]>();
+
+function checkMemoryRateLimit(key: string, limit: number): boolean {
+  const now = Date.now();
+  if (submitMemoryMap.size > 2000) {
+    for (const [k, times] of submitMemoryMap.entries()) {
+      if (times.every((t) => now - t > SUBMIT_WINDOW_MS)) {
+        submitMemoryMap.delete(k);
+      }
+    }
+  }
+  const recent = (submitMemoryMap.get(key) ?? []).filter(
+    (t) => now - t <= SUBMIT_WINDOW_MS,
+  );
+  if (recent.length >= limit) {
+    submitMemoryMap.set(key, recent);
+    return false;
+  }
+  recent.push(now);
+  submitMemoryMap.set(key, recent);
+  return true;
+}
+
+async function checkAndRecordRateLimit(
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  playerId: string,
+  ipHash: string,
+): Promise<{ ok: boolean; reason?: string; error?: string }> {
+  const { data: rateData, error: rateErr } = await supabase.rpc(
+    "check_and_record_rate_limit",
+    {
+      p_player_id: playerId,
+      p_ip_hash: ipHash,
+      p_player_limit: 25,
+      p_ip_limit: 60,
+    },
+  );
+
+  if (!rateErr) {
+    return {
+      ok: Boolean(rateData?.ok),
+      reason: rateData?.reason as string | undefined,
+    };
+  }
+
+  if (!/check_and_record_rate_limit|schema cache|PGRST202|42883/i.test(rateErr.message)) {
+    return { ok: false, error: rateErr.message };
+  }
+
+  // Fallback when RPC is missing or PostgREST schema cache is stale
+  const oneHourAgo = new Date(Date.now() - SUBMIT_WINDOW_MS).toISOString();
+  const [playerRes, ipRes] = await Promise.all([
+    supabase
+      .from("submission_rate_limits")
+      .select("id", { count: "exact", head: true })
+      .eq("player_id", playerId)
+      .gte("created_at", oneHourAgo),
+    supabase
+      .from("submission_rate_limits")
+      .select("id", { count: "exact", head: true })
+      .eq("ip_hash", ipHash)
+      .gte("created_at", oneHourAgo),
+  ]);
+
+  if (playerRes.error || ipRes.error) {
+    if (!checkMemoryRateLimit(`p:${playerId}`, 25)) {
+      return { ok: false, reason: "player_rate_limit" };
+    }
+    if (!checkMemoryRateLimit(`ip:${ipHash}`, 60)) {
+      return { ok: false, reason: "ip_rate_limit" };
+    }
+    return { ok: true };
+  }
+
+  if ((playerRes.count ?? 0) >= 25) {
+    return { ok: false, reason: "player_rate_limit" };
+  }
+  if ((ipRes.count ?? 0) >= 60) {
+    return { ok: false, reason: "ip_rate_limit" };
+  }
+
+  await supabase.from("submission_rate_limits").insert({
+    player_id: playerId,
+    ip_hash: ipHash,
+  });
+  return { ok: true };
+}
 
 export async function POST(request: NextRequest) {
   if (!isSupabaseConfigured()) {
@@ -154,22 +242,14 @@ export async function POST(request: NextRequest) {
 
   // Rate limit: 25/hour per player (shots already gate volume), 60/hour per hashed IP
   const ipHash = hashRequestIp(request);
-  const { data: rateData, error: rateErr } = await supabase.rpc(
-    "check_and_record_rate_limit",
-    {
-      p_player_id: player.id,
-      p_ip_hash: ipHash,
-      p_player_limit: 25,
-      p_ip_limit: 60,
-    },
-  );
+  const rateResult = await checkAndRecordRateLimit(supabase, player.id, ipHash);
 
-  if (rateErr) {
-    return NextResponse.json({ error: rateErr.message }, { status: 500 });
+  if (rateResult.error) {
+    return NextResponse.json({ error: rateResult.error }, { status: 500 });
   }
 
-  if (!rateData?.ok) {
-    const reason = rateData?.reason;
+  if (!rateResult.ok) {
+    const reason = rateResult.reason;
     const message =
       reason === "player_rate_limit"
         ? "Hourly limit reached (25 sentences per hour). Keep voting while you wait, and try again soon."

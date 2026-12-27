@@ -1,20 +1,35 @@
-# parakh.
+# parakh. — Trip the Voice
 
-**Blind voice evaluation tool for Sarvam’s TTS models — built by Team Yzon.**
+**Interactive Indic voice testing arena and blind evaluation tool for Sarvam AI — built by Team Yzon.**
 
-`parakh.` runs tricky Indian-language and code-mixed sentences through two Sarvam voice configurations, uses **Saaras** speech-to-text to surface likely pronunciation or omission mistakes, and lets human listeners judge clips **blind** so Sarvam’s voice team can find and reproduce failures before release.
+`parakh.` lets real speakers try to trip Indian-language text-to-speech voices with numbers, currency (`₹1,25,000`), `dd/mm/yy` dates, OTPs, abbreviations, names, and natural code-mixing—and turns community listening into confirmed, reproducible failure data for Sarvam's voice team.
 
 ---
 
-## Why `parakh.` Exists
+## Core Flow
 
-Text-to-speech models often fail silently on real-world inputs—currency symbols (`₹1,25,000`), `dd/mm/yy` dates, clock times (`4:45`), abbreviations (`IFSC`, `KYC`), units (`37°C`, `40 km/h`), digit-by-digit OTPs, homographs, and emotional tone shifts.
+```text
+Landing (/) ──▶ One-Time Onboarding (/onboarding) ──▶ Play Arena (/play) ──▶ Vote (/vote) ──▶ Leaderboard (/leaderboard)
+                                                                                   │
+                                                        Landing Footer ──▶ Report (/report) & Moderation (/review)
+```
 
-`parakh.` gives engineering and voice teams a repeatable human-in-the-loop workflow:
-1. **Generate once, evaluate blind** — Audio clips are generated server-side and stored in Supabase Storage under random UUID filenames (`{sentence_id}/{clip_id}.wav`) so model identities stay hidden from listeners.
-2. **Saaras pre-flagging** — `saaras:v4` transcribes each clip (`transcribe` mode for Marathi/Hindi; `codemix` mode for Hinglish/Marathi-English) and compares against normalized reference text to prioritize likely failures.
-3. **Human confirmation rule** — A Saaras flag alone **never** counts as a failure. A clip is confirmed only when **3+ listeners** have judged it and the **majority** mark it wrong.
-4. **Reproducible failure report** — Confirmed failures appear on `/report` with exact input text, language, model comparison (`v4 Pro` vs `v4 Flash`), inline playback, and downloadable `.wav` files.
+1. **Landing (`/`):** Intro animation (`LandingIntro`) followed by a textured warm-mesh hero (`HomeLandingFlow`) and architectural footer (`Footer`, landing page only). Always visitable; **Start playing** routes new visitors to `/onboarding` and returning onboarded players straight to `/play`.
+2. **One-Time Onboarding (`/onboarding`):** Server-gated setup saving `onboarding_done` and a `parakh_onboarded` cookie. Returning players visiting `/onboarding` directly are redirected straight to `/play` with zero flash.
+   - **Start playing:** Validates a player nickname and comfortable languages, then opens `/play`.
+   - **Or just listen and vote:** Works without entering a nickname and opens `/vote`; a nickname is requested once only when that player first submits a sentence on `/play`.
+3. **Play Arena (`/play`):**
+   - **Auto language detection + manual overrides:** Supports **Auto-detect** (default) as well as manual pills for **Hindi**, **Marathi**, **Hinglish**, and **Marathi-English**. Typed text gets instant client-side preview (`detectLanguageLocally`) and server classification via `sarvam-105b`; spoken audio uses `saaras:v4` (`language_code: "unknown"`, `codemix` mode) to recognize the spoken language automatically.
+   - **Real-time voice dictation (`Speak (15s)`):** Streams live interim browser speech (`SpeechRecognition` when supported) alongside rolling `1.6s` Sarvam `saaras:v4` audio chunks and a final transcription pass on stop.
+   - **Safety, anti-spam & shot economy:** Players start with `5` shots. Sentences (`>= 3` words, `<= 150` chars, no emails/URLs/phones) pass `sarvam-105b` safety checks before synthesizing speech (`synthesizeSpeech`), uploading `.wav` clips to Supabase Storage, running `saaras:v4` verification, and appearing in **My input sentences** and `/vote`. Duplicate normalized sentences replay existing audio without spending a shot.
+   - **Earn more shots:** Cast `5` votes on `/vote` for `+1` shot, or get `+3` bonus shots when `3+` other listeners judge your clip and `> 50%` mark it wrong.
+4. **Crowd & Blind Voting (`/vote`):**
+   - Center-aligned 2-column grid (`10` items/page) prioritizing safe public **visitor sentences** (`Said correctly` vs `Something is wrong` with optional `Number`, `Name`, `Pronunciation`, `Unfair sentence` tags, plus `Report`), falling back to **CSV blind 2-clip comparisons** (`Clip A` vs `Clip B` vs `No difference`, plus wrong-clip and wrong-tone checks) when no unvoted visitor sentences remain in the selected filter.
+   - Audio clip(s) must finish playing before vote controls unlock. `2+` distinct reports or `Unfair sentence` flags automatically hide a sentence for moderation.
+5. **Leaderboard (`/leaderboard`):** Live standings ranked by confirmed voice trips (`>= 3` other votes with `> 50%` wrong), pending clips, and total submissions, with responsive stacked cards on mobile and a full table on desktop.
+6. **For Sarvam & Judges Report (`/report`) & Moderation (`/review`):**
+   - `/report` (linked from the landing page footer) presents separated **game/visitor trip results** alongside **CSV blind model comparisons** (`v4 Pro` vs `v4 Flash`), per-language breakdowns, and direct `.wav` downloads (`/api/clip`).
+   - `/review` provides an HMAC-cookie-authenticated moderation queue (`REVIEW_PASSWORD`) to approve or reject flagged/hidden sentences.
 
 ---
 
@@ -22,73 +37,61 @@ Text-to-speech models often fail silently on real-world inputs—currency symbol
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | Next.js 16 (App Router), React 19, Tailwind CSS v4 (`Geist` + `Inter`) |
-| Backend | Next.js Route Handlers (`app/api/...`) |
-| Database | Supabase PostgreSQL (tables, views, and RPC functions) |
+| Frontend | Next.js 16 (App Router, Cache Components, Turbopack), React 19, Tailwind CSS v4 (`Geist`, `Inter`, `Satoshi`) |
+| Backend | Next.js Route Handlers (`app/api/**`) |
+| Database | Supabase PostgreSQL (tables, views, and atomic RPCs) |
 | Audio Storage | Supabase Storage (`voice-clips` bucket) |
-| Sarvam APIs | `sarvamai` TypeScript SDK (Sarvam TTS v4 Pro / v4 Flash, `saaras:v4` STT) |
+| AI / Speech | `sarvamai` SDK — Sarvam TTS (`v4 Pro` / `v4 Flash`), `saaras:v4` STT, `sarvam-105b` moderation & language classification |
 
 ---
 
-## Languages & Test Categories
+## Languages Supported
 
-Evaluates **4 languages** (up to 704 tricky prompts, 176 per language):
-- **Hindi** (`hi-IN`)
-- **Marathi** (`mr-IN`)
-- **Hinglish** (`hi-IN`, Romanized Hindi-English mix)
-- **Marathi-English** (`mr-IN`, Romanized Marathi-English mix)
-
-Prompt categories include: `money`, `date`, `time`, `name`, `abbreviation`, `units`, `digits`, `emotion`, `long_sentence`, `tongue_twister`, and `confusing` (homographs / context-dependent readings).
-
----
-
-## Key Features Implemented
-
-### 1. Landing Page (`/`)
-- Explains the pipeline, live evaluation scope (`/api/report`), and boundaries grounded in the project memo.
-- Acoustic wave transition (`HeroWave`) and reduced-motion-safe `IntersectionObserver` scroll reveals (`ScrollReveal`).
-
-### 2. Blind Voting Grid (`/vote`)
-- **2-column responsive grid** (`10` cards per page) backed by `GET /api/vote/list` and `POST /api/vote`.
-- **Language & triage filters**: `All`, `Hindi`, `Marathi`, `Hinglish`, `Marathi - English (Mix)` with live database counts, plus `Saaras flagged only`, `Hide voted`, and `Emotion only` toggles.
-- **Per-card evaluation**:
-  1. **Sentence** — displayed verbatim with zero translation.
-  2. **Generated voice** — `Clip A` and `Clip B` players (model names hidden; both clips must finish playing before voting unlocks).
-  3. **AI verdict of Saaras** — shows whether Saaras flagged a mismatch and the exact transcript it heard.
-  4. **Voting panel** — `A is better`, `B is better`, or `No difference`; wrong-clip checkboxes; dedicated **"wrong tone / flat delivery"** checkboxes on `emotion` sentences; and an optional `Add your reason` field.
-
-### 3. Failure Report (`/report`)
-- Live totals (`sentences_checked`, `saaras_flagged`, `total_votes`, `unique_listeners`, `confirmed_failures`).
-- Blind preference comparison (`v4 Pro` vs `v4 Flash` vs `No difference`).
-- **Top 5 confirmed failures** (`>= 3` judgements and majority wrong) with inline playback and direct `.wav` download via `GET /api/clip`.
-- Per-language breakdown table and explicit scope limitations.
-
-### 4. Number & Currency Normalization + Parallel Seeding
-- `lib/text-normalize.ts` converts Devanagari numerals (`०–९`), Indian commas (`1,25,000`), `₹`/currency words (`₹49`, `49 रुपीज`, `1250 रुपये`), dates, times, and spoken number words into a canonical form before Saaras mismatch scoring.
-- `scripts/seed.ts` synthesizes both models and runs Storage upload + Saaras STT in parallel with configurable worker concurrency (`--all --concurrency=8`), automatic retry on transient `429`/`5xx` errors, and duplicate skipping.
-- `scripts/test-sarvam-credits.ts` measures exact TTS characters, WAV audio durations, and estimated PAYG spend before large batch runs.
+- **Hindi** (`hi-IN`, Devanagari)
+- **Marathi** (`mr-IN`, Devanagari)
+- **Hinglish** (`hi-IN`, Romanized Hindi-English code-mix)
+- **Marathi-English** (`mr-IN`, Romanized Marathi-English code-mix)
 
 ---
 
 ## Application Routes & API Endpoints
 
+### Pages
 | Route | Purpose |
 | --- | --- |
-| `/` | Landing page and live evaluation snapshot |
-| `/vote` | Paginated 2-column blind voting grid |
-| `/report` | Confirmed failure report with `.wav` downloads |
-| `GET /api/vote/list` | Paginated ballot feed with language counts and filters |
-| `GET /api/vote/next` | Next unvoted blind ballot (RPC + query fallback) |
-| `POST /api/vote` | Validates `playedBoth === true` and records blind vote |
-| `GET /api/report` | Aggregated evaluation summary via `get_report_summary` RPC |
+| `/` | Animated intro (`LandingIntro`), noisy-gradient hero + navbar, and landing-only footer |
+| `/onboarding` | One-time setup (`Start playing` or `Or just listen and vote`) |
+| `/play` | Sentence composer, live mic dictation, auto language detection, playback, and recent cards |
+| `/vote` | Paginated voting feed (visitor clips first, CSV pairs fallback) |
+| `/leaderboard` | Player standings by confirmed trips |
+| `/report` | Separated game + CSV failure summary with `.wav` downloads |
+| `/review` | Password-protected moderation queue |
+
+### API Routes
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/health` | Production readiness probe checking Supabase and Sarvam configuration |
+| `GET /api/play/state` | Player shots, vote progress, onboarding/nickname status, daily challenge, recent clips |
+| `POST /api/play/profile` | Validates nickname (`validateNickname` + `sarvam-105b`), languages, and sets `onboarded` state |
+| `POST /api/submit` | Duplicate check, safety + language detection, atomic shot/cap reservation, TTS + Saaras check |
+| `POST /api/transcribe` | Auth- & rate-limited `saaras:v4` transcription supporting rolling `live=1` chunks and auto language inference |
+| `GET /api/vote/list` | Paginated visitor + CSV ballot feed with language counts and filters |
+| `GET /api/vote/next` | Next unvoted blind ballot (RPC + fallback query) |
+| `POST /api/vote` | Records visitor or pair vote, updates trip rewards, and awards `+1` shot per `5` votes |
+| `POST /api/sentence/report` | Records report and auto-hides sentences after `2+` distinct flags |
+| `GET /api/leaderboard` | Computes player rankings and current player standing |
+| `GET /api/report` | Returns separated game and CSV report summary (`get_separated_report_summary` RPC) |
+| `GET / POST /api/review` | Moderation login/logout and approve/reject decisions |
 | `GET /api/clip` | Same-origin `.wav` download stream (`Content-Disposition: attachment`) |
 
 ---
 
-## Repository Branches
+## Security & Production Hardening
 
-- `frontend` — Next.js App Router pages, components, Tailwind v4 design tokens (`app/tokens.css`, `app/base.css`, `app/globals.css`), and shared types.
-- `backend` — Next.js Route Handlers (`app/api/**`), Sarvam & Supabase server integrations (`lib/**`), and batch seeding/credit-benchmark scripts (`scripts/**`).
+- **Server-only secrets:** All Supabase service-role, Sarvam API, and review credentials stay strictly on the server (`0` `NEXT_PUBLIC_` secrets).
+- **HTTP security headers:** `next.config.ts` disables `poweredByHeader` and sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), geolocation=(), microphone=(self)`.
+- **Input & abuse protection:** Shared `validateNickname()` (Latin + Devanagari support, blocks repetition spam like `"aaaa"` and reserved names), `validateSentenceInput()`, UUID/session validators, and per-player / per-IP rate limiting on `/api/submit` and `/api/transcribe`.
+- **Error boundaries:** Branded warm-paper `app/error.tsx` and `app/not-found.tsx` recovery screens.
 
 ---
 
@@ -100,7 +103,8 @@ npm install
 ```
 
 ### 2. Configure Environment Variables
-Create `.env.local` in the project root (never expose keys with `NEXT_PUBLIC_`):
+Copy `.env.example` to `.env.local` and fill in your credentials (never expose keys with `NEXT_PUBLIC_`):
+
 ```env
 SUPABASE_URL=https://your-project-ref.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
@@ -110,39 +114,42 @@ SARVAM_TTS_MODEL_PRO=your-sarvam-tts-pro-model
 SARVAM_TTS_SPEAKER_PRO=simran_enhi_companion
 SARVAM_TTS_MODEL_FLASH=your-sarvam-tts-flash-model
 SARVAM_TTS_SPEAKER_FLASH=shubh_enhi_ads
-SARVAM_STT_MODEL=saaras:v4
+
+DAILY_GENERATION_CAP=500
+REVIEW_PASSWORD=your-review-password
 ```
 
 ### 3. Initialize Supabase
-Run your database schema SQL (`sentences`, `clips`, `votes`, `clip_failure_stats` view, `voice-clips` Storage bucket, and `get_next_ballot`, `submit_vote`, `get_report_summary` RPCs) in the Supabase SQL Editor.
+Run your database schema SQL (`sentences`, `clips`, `votes`, `players`, `reports`, `daily_usage`, `submission_rate_limits`, `voice-clips` Storage bucket, and RPC functions) in the Supabase SQL Editor.
 
-### 4. Seed Audio & Run Locally
+### 4. Seed Optional Baseline Data & Run
 ```bash
 # Optional: estimate Sarvam credits on a CSV before seeding
 npm run test:credits -- --file="data/your-sentences.csv" --both-models --dry-run
 
-# Seed CSV sentences into Supabase in parallel (skips duplicates automatically)
+# Optional: seed CSV baseline pairs in parallel
 npm run seed -- --all --concurrency=8
 
-# Start the development server
+# Run locally
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000), [http://localhost:3000/vote](http://localhost:3000/vote), and [http://localhost:3000/report](http://localhost:3000/report).
+Open [http://localhost:3000](http://localhost:3000).
 
 ---
 
 ## Verification
 
 ```bash
+npx tsc --noEmit
 npm run lint
 npm run build
+npx tsx scripts/test-safety.ts --live
 ```
 
 ---
 
 ## Limitations
 
-- Evaluates **Marathi, Hindi, Hinglish, and Marathi-English** only; draws no conclusions about unchecked languages.
-- Built to surface and reproduce concrete TTS failures before release, not as a multi-vendor comparison or scientific benchmark.
-- Automated Saaras checks assist triage only; human blind votes are required to confirm any failure.
+- Evaluates **Hindi, Marathi, Hinglish, and Marathi-English** only; draws no conclusions about unchecked languages.
+- Automated `saaras:v4` checks and `sarvam-105b` safety triage assist prioritization only; human listener consensus (`3+` votes, majority wrong) confirms voice failures.

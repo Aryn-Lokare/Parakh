@@ -157,11 +157,11 @@ export async function POST(request: NextRequest) {
       return alreadyRes;
     }
 
-    const { error: insertErr } = await supabase.from("votes").insert({
+    const voteInsertRow = {
       sentence_id: body.sentenceId,
       clip_a_id: body.clipAId,
       clip_b_id: null,
-      preference: null,
+      preference: null as string | null,
       a_wrong: body.verdict === "wrong",
       b_wrong: false,
       a_wrong_tone: false,
@@ -171,7 +171,18 @@ export async function POST(request: NextRequest) {
       reason: cleanReason ? cleanReason.slice(0, 500) : null,
       voter_session_id: body.sessionId,
       player_id: playerId,
-    });
+    };
+
+    let { error: insertErr } = await supabase.from("votes").insert(voteInsertRow);
+
+    if (
+      insertErr?.code === "23502" &&
+      /preference/i.test(insertErr.message)
+    ) {
+      ({ error: insertErr } = await supabase
+        .from("votes")
+        .insert({ ...voteInsertRow, preference: "no_difference" }));
+    }
 
     if (insertErr) {
       if (insertErr.code === "23505") {
@@ -182,6 +193,15 @@ export async function POST(request: NextRequest) {
         });
         if (newPlayerToken) attachPlayerCookie(dupRes, newPlayerToken);
         return dupRes;
+      }
+      if (insertErr.code === "23502") {
+        return NextResponse.json(
+          {
+            error:
+              "Database migration incomplete: run supabase/trip_the_voice_migration.sql in Supabase SQL Editor.",
+          },
+          { status: 503 },
+        );
       }
       return NextResponse.json({ error: insertErr.message }, { status: 400 });
     }
