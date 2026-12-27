@@ -68,8 +68,22 @@ async function checkAndRecordRateLimit(
     };
   }
 
-  if (!/check_and_record_rate_limit|schema cache|PGRST202|42883/i.test(rateErr.message)) {
+  if (
+    !/check_and_record_rate_limit|submission_rate_limits|does not exist|schema cache|PGRST202|PGRST205|42883|42P01/i.test(
+      rateErr.message,
+    )
+  ) {
     return { ok: false, error: rateErr.message };
+  }
+
+  if (/submission_rate_limits|42P01|PGRST205/i.test(rateErr.message)) {
+    if (!checkMemoryRateLimit(`p:${playerId}`, 25)) {
+      return { ok: false, reason: "player_rate_limit" };
+    }
+    if (!checkMemoryRateLimit(`ip:${ipHash}`, 60)) {
+      return { ok: false, reason: "ip_rate_limit" };
+    }
+    return { ok: true };
   }
 
   // Fallback when RPC is missing or PostgREST schema cache is stale
