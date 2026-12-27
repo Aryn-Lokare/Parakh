@@ -1,0 +1,80 @@
+/* Hallmark · LandingIntro letter-by-letter parakh. reveal and orange-dot wipe keyframes (2880ms) */
+@keyframes intro-wordmark-reveal {
+  0%,
+  3.12% {
+    clip-path: inset(0 99.9% 0 0);
+  }
+  3.13%,
+  8.32% {
+    clip-path: inset(0 80.95% 0 0);
+  }
+  8.33%,
+  13.53% {
+    clip-path: inset(0 65.1% 0 0);
+  }
+  13.54%,
+  19.09% {
+    clip-path: inset(0 54.76% 0 0);
+  }
+  19.1%,
+  24.3% {
+    clip-path: inset(0 39.33% 0 0);
+  }
+  24.31%,
+  29.5% {
+    clip-path: inset(0 23.44% 0 0);
+  }
+  29.51%,
+  38.88% {
+    clip-path: inset(0 7.47% 0 0);
+  }
+  38.89%,
+  100% {
+    clip-path: inset(0 0% 0 0);
+  }
+}
+
+@keyframes intro-dot-wipe {
+  0%,
+  70.83% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  71.18% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+    animation-timing-function: ease-in-out;
+  }
+  77.78% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(3.8);
+    animation-timing-function: ease-in-out;
+  }
+  96.53%,
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(140);
+  }
+}
+
+.intro-wordmark-reveal {
+  animation: intro-wordmark-reveal 2880ms linear both;
+}
+
+.intro-dot-wipe {
+  transform-origin: 50% 50%;
+  animation: intro-dot-wipe 2880ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-wordmark-reveal,
+  .intro-dot-wipe {
+    animation: none;
+  }
+  .intro-wordmark-reveal {
+    clip-path: inset(0 0% 0 0);
+  }
+  .intro-dot-wipe {
+    display: none;
+  }
+}

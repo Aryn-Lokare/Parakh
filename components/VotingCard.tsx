@@ -166,27 +166,26 @@ export function VotingCard({
 
   if (isSingle) {
     return (
-      <article className="h-full rounded-card border border-rule bg-surface shadow-card p-5 md:p-6 flex flex-col">
+      <article className="h-full rounded-card border border-rule bg-surface shadow-card p-6 sm:p-8 flex flex-col">
         <form
           onSubmit={handleSubmit}
-          className="flex-1 flex flex-col justify-between gap-5"
+          className="flex-1 flex flex-col justify-between gap-6"
         >
           {/* 1. Visitor sentence */}
-          <div className="rounded-[var(--radius-well)] bg-paper-2 p-5 md:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-4 mb-2">
+          <div className="rounded-[var(--radius-well)] bg-paper border border-rule p-5 md:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-2.5">
               <span className="text-xs font-medium text-muted">
-                Player sentence ({LANGUAGE_LABELS[ballot.language]}
+                {LANGUAGE_LABELS[ballot.language]}
                 {ballot.authorNickname && ballot.authorNickname !== "Player"
-                  ? ` · by ${ballot.authorNickname}`
+                  ? `, by ${ballot.authorNickname}`
                   : ""}
-                )
               </span>
               {submittedSuccess ? (
-                <span className="text-xs font-medium text-accent">
+                <span className="rounded-pill bg-[var(--color-sage-pale)] px-3 py-1 text-xs font-medium text-[var(--color-olive)]">
                   Vote recorded
                 </span>
               ) : reported ? (
-                <span className="text-xs font-medium text-accent">
+                <span className="rounded-pill bg-[var(--color-clay-soft)] px-3 py-1 text-xs font-medium text-[var(--color-clay)]">
                   Reported
                 </span>
               ) : (
@@ -205,7 +204,7 @@ export function VotingCard({
             </p>
           </div>
 
-          {/* 2. Single generated voice clip */}
+          {/* 2. Audio clip */}
           <div className="space-y-2.5">
             <p className="text-xs font-medium text-muted">
               Listen to the full clip before judging
@@ -219,13 +218,13 @@ export function VotingCard({
             />
           </div>
 
-          {/* 3. Verdict panel */}
+          {/* 3. Progressive disclosure verdict panel */}
           <div className="pt-5 border-t border-rule space-y-5">
             <div>
-              <p className="text-sm font-medium text-ink mb-2.5">
+              <p className="text-sm font-medium text-ink mb-3">
                 Did the voice say it right?
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {(
                   [
                     { key: "correct", label: "Said correctly" },
@@ -243,12 +242,12 @@ export function VotingCard({
                         setVerdict(opt.key);
                         if (opt.key === "correct") setWrongReason(null);
                       }}
-                      className={`rounded-pill px-4 py-2.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed ${
+                      className={`rounded-pill px-4 min-h-[44px] text-sm font-medium whitespace-nowrap transition-colors duration-[var(--dur-short)] ease-[var(--ease-out)] active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed ${
                         selected
                           ? opt.key === "wrong"
-                            ? "bg-accent text-accent-ink"
-                            : "bg-ink text-paper"
-                          : "bg-paper-2 text-ink hover:bg-paper-3 cursor-pointer"
+                            ? "bg-[var(--color-clay)] text-[var(--color-on-stone)]"
+                            : "bg-[var(--color-stone)] text-[var(--color-on-stone)]"
+                          : "bg-paper border border-rule text-[var(--color-stone)] hover:bg-paper-2 cursor-pointer"
                       }`}
                     >
                       {opt.label}
@@ -259,57 +258,59 @@ export function VotingCard({
             </div>
 
             {verdict === "wrong" && (
-              <div>
-                <p className="text-sm font-medium text-ink mb-2.5">
-                  What went wrong? (optional)
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {WRONG_REASON_OPTIONS.map((opt) => {
-                    const selected = wrongReason === opt.key;
-                    return (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        disabled={submittedSuccess || reported}
-                        onClick={() =>
-                          setWrongReason(selected ? null : opt.key)
-                        }
-                        className={`rounded-pill px-4 py-2 text-xs font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer disabled:opacity-50 ${
-                          selected
-                            ? "bg-ink text-paper"
-                            : "bg-paper-2 text-ink hover:bg-paper-3"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
+              <div className="space-y-4 animate-fade-rise">
+                <div>
+                  <p className="text-sm font-medium text-ink mb-2.5">
+                    What went wrong? (optional)
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {WRONG_REASON_OPTIONS.map((opt) => {
+                      const selected = wrongReason === opt.key;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          disabled={submittedSuccess || reported}
+                          onClick={() =>
+                            setWrongReason(selected ? null : opt.key)
+                          }
+                          className={`rounded-pill px-4 min-h-[40px] text-xs font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer disabled:opacity-50 ${
+                            selected
+                              ? "bg-[var(--color-stone)] text-[var(--color-on-stone)]"
+                              : "bg-paper border border-rule text-[var(--color-stone)] hover:bg-paper-2"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor={reasonId}
+                    className="block text-sm font-medium text-ink mb-2"
+                  >
+                    Add a note (optional)
+                  </label>
+                  <input
+                    id={reasonId}
+                    type="text"
+                    maxLength={300}
+                    disabled={submittedSuccess || reported}
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    placeholder="Mispronounced a number, name, or tone"
+                    className="w-full h-11 rounded-[var(--radius-well)] border border-rule bg-paper px-4 text-base text-ink placeholder:text-muted focus:bg-surface focus:outline-2 focus:outline-focus disabled:opacity-60 disabled:cursor-not-allowed"
+                  />
                 </div>
               </div>
             )}
-
-            <div>
-              <label
-                htmlFor={reasonId}
-                className="block text-sm font-medium text-ink mb-2"
-              >
-                Add a note (optional)
-              </label>
-              <input
-                id={reasonId}
-                type="text"
-                maxLength={300}
-                disabled={submittedSuccess || reported}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="Mispronounced a number, name, or tone"
-                className="w-full h-11 rounded-[var(--radius-well)] border border-rule bg-surface px-4 text-base text-ink placeholder:text-muted focus:outline-2 focus:outline-focus disabled:opacity-60 disabled:cursor-not-allowed"
-              />
-            </div>
           </div>
 
           {errorMsg && (
-            <p className="text-sm text-accent" role="alert">
+            <p className="text-sm text-[var(--color-error)]" role="alert">
               {errorMsg}
             </p>
           )}
@@ -319,7 +320,7 @@ export function VotingCard({
               {reported
                 ? "Sentence reported for review."
                 : submittedSuccess
-                  ? "Vote saved for this sentence."
+                  ? "Vote saved."
                   : !playedA
                     ? "Play the clip to the end to unlock voting."
                     : verdict === null
@@ -330,9 +331,9 @@ export function VotingCard({
             <button
               type="submit"
               disabled={!canSubmit}
-              className={`inline-flex items-center justify-center rounded-pill px-6 py-3 text-base font-medium whitespace-nowrap transition-colors duration-150 active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed ${
+              className={`w-full sm:w-auto inline-flex items-center justify-center rounded-pill px-6 min-h-[48px] text-base font-medium whitespace-nowrap transition-colors duration-[var(--dur-short)] ease-[var(--ease-out)] active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed ${
                 submittedSuccess
-                  ? "bg-ink text-paper"
+                  ? "bg-[var(--color-sage-pale)] text-[var(--color-olive)]"
                   : "bg-accent text-accent-ink hover:bg-accent-hover cursor-pointer"
               }`}
             >
@@ -349,19 +350,19 @@ export function VotingCard({
   }
 
   return (
-    <article className="h-full rounded-card border border-rule bg-surface shadow-card p-5 md:p-6 flex flex-col">
+    <article className="h-full rounded-card border border-rule bg-surface shadow-card p-6 sm:p-8 flex flex-col">
       <form
         onSubmit={handleSubmit}
-        className="flex-1 flex flex-col justify-between gap-5"
+        className="flex-1 flex flex-col justify-between gap-6"
       >
         {/* 1. Sentence */}
-        <div className="rounded-[var(--radius-well)] bg-paper-2 p-5 md:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 mb-2">
+        <div className="rounded-[var(--radius-well)] bg-paper border border-rule p-5 md:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-2.5">
             <span className="text-xs font-medium text-muted">
               Sentence ({LANGUAGE_LABELS[ballot.language]})
             </span>
             {submittedSuccess && (
-              <span className="text-xs font-medium text-accent">
+              <span className="rounded-pill bg-[var(--color-sage-pale)] px-3 py-1 text-xs font-medium text-[var(--color-olive)]">
                 Vote recorded
               </span>
             )}
@@ -371,12 +372,12 @@ export function VotingCard({
           </p>
         </div>
 
-        {/* 2. Generated voice */}
+        {/* 2. Audio clips */}
         <div className="space-y-2.5">
           <p className="text-xs font-medium text-muted">
             Listen to both clips before voting
           </p>
-          <div className="grid grid-cols-1 gap-2.5">
+          <div className="grid grid-cols-1 gap-3">
             <AudioPlayer
               key={ballot.clipA.id}
               label="Play Clip A"
@@ -397,9 +398,9 @@ export function VotingCard({
         </div>
 
         {/* 3. Voting panel */}
-        <div className="pt-6 border-t border-rule space-y-5">
+        <div className="pt-5 border-t border-rule space-y-5">
           <div>
-            <p className="text-sm font-medium text-ink mb-2.5">
+            <p className="text-sm font-medium text-ink mb-3">
               Which voice sounded more natural?
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -417,10 +418,10 @@ export function VotingCard({
                     type="button"
                     disabled={submittedSuccess || !allPlayed}
                     onClick={() => setPreference(opt.key)}
-                    className={`rounded-pill px-4 py-2.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 active:translate-y-px disabled:opacity-60 disabled:cursor-not-allowed ${
+                    className={`rounded-pill px-4 min-h-[44px] text-sm font-medium whitespace-nowrap transition-colors duration-[var(--dur-short)] ease-[var(--ease-out)] active:translate-y-px disabled:opacity-60 disabled:cursor-not-allowed ${
                       selected
-                        ? "bg-ink text-paper"
-                        : "bg-paper-2 text-ink hover:bg-paper-3 cursor-pointer"
+                        ? "bg-[var(--color-stone)] text-[var(--color-on-stone)]"
+                        : "bg-paper border border-rule text-[var(--color-stone)] hover:bg-paper-2 cursor-pointer"
                     }`}
                   >
                     {opt.label}
@@ -434,8 +435,8 @@ export function VotingCard({
             <p className="text-sm font-medium text-ink mb-2.5">
               Did either clip say something wrong?
             </p>
-            <div className="flex flex-wrap gap-3">
-              <label className="inline-flex items-center gap-2 rounded-pill bg-paper-2 hover:bg-paper-3 px-4 py-2 text-sm text-ink cursor-pointer transition-colors duration-150">
+            <div className="flex flex-wrap gap-2.5">
+              <label className="inline-flex items-center gap-2 rounded-pill bg-paper border border-rule hover:bg-paper-2 px-4 min-h-[44px] text-sm text-ink cursor-pointer transition-colors duration-150">
                 <input
                   type="checkbox"
                   disabled={submittedSuccess}
@@ -445,7 +446,7 @@ export function VotingCard({
                 />
                 <span>Clip A says something wrong</span>
               </label>
-              <label className="inline-flex items-center gap-2 rounded-pill bg-paper-2 hover:bg-paper-3 px-4 py-2 text-sm text-ink cursor-pointer transition-colors duration-150">
+              <label className="inline-flex items-center gap-2 rounded-pill bg-paper border border-rule hover:bg-paper-2 px-4 min-h-[44px] text-sm text-ink cursor-pointer transition-colors duration-150">
                 <input
                   type="checkbox"
                   disabled={submittedSuccess}
@@ -461,10 +462,10 @@ export function VotingCard({
           {ballot.category === "emotion" && (
             <div>
               <p className="text-sm font-medium text-ink mb-2.5">
-                Did either clip sound flat or wrong in emotional tone?
+                Did either clip sound flat in tone?
               </p>
-              <div className="flex flex-wrap gap-3">
-                <label className="inline-flex items-center gap-2 rounded-pill bg-paper-2 hover:bg-paper-3 px-4 py-2 text-sm text-ink cursor-pointer transition-colors duration-150">
+              <div className="flex flex-wrap gap-2.5">
+                <label className="inline-flex items-center gap-2 rounded-pill bg-paper border border-rule hover:bg-paper-2 px-4 min-h-[44px] text-sm text-ink cursor-pointer transition-colors duration-150">
                   <input
                     type="checkbox"
                     disabled={submittedSuccess}
@@ -472,9 +473,9 @@ export function VotingCard({
                     onChange={(e) => setAWrongTone(e.target.checked)}
                     className="accent-accent w-4 h-4"
                   />
-                  <span>Clip A: wrong tone / flat delivery</span>
+                  <span>Clip A: flat tone</span>
                 </label>
-                <label className="inline-flex items-center gap-2 rounded-pill bg-paper-2 hover:bg-paper-3 px-4 py-2 text-sm text-ink cursor-pointer transition-colors duration-150">
+                <label className="inline-flex items-center gap-2 rounded-pill bg-paper border border-rule hover:bg-paper-2 px-4 min-h-[44px] text-sm text-ink cursor-pointer transition-colors duration-150">
                   <input
                     type="checkbox"
                     disabled={submittedSuccess}
@@ -482,7 +483,7 @@ export function VotingCard({
                     onChange={(e) => setBWrongTone(e.target.checked)}
                     className="accent-accent w-4 h-4"
                   />
-                  <span>Clip B: wrong tone / flat delivery</span>
+                  <span>Clip B: flat tone</span>
                 </label>
               </div>
             </div>
@@ -504,7 +505,7 @@ export function VotingCard({
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Mispronounced 14:30 or skipped OTP"
-                className="w-full h-11 rounded-[var(--radius-well)] border border-rule bg-surface px-4 text-base text-ink placeholder:text-muted focus:outline-2 focus:outline-focus disabled:opacity-60 disabled:cursor-not-allowed"
+                className="w-full h-11 rounded-[var(--radius-well)] border border-rule bg-paper px-4 text-base text-ink placeholder:text-muted focus:bg-surface focus:outline-2 focus:outline-focus disabled:opacity-60 disabled:cursor-not-allowed"
               />
             ) : (
               <input
@@ -515,14 +516,14 @@ export function VotingCard({
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Mispronounced 14:30 or skipped OTP"
-                className="w-full h-11 rounded-[var(--radius-well)] border border-rule bg-surface px-4 text-base text-ink placeholder:text-muted focus:outline-2 focus:outline-focus disabled:opacity-60 disabled:cursor-not-allowed"
+                className="w-full h-11 rounded-[var(--radius-well)] border border-rule bg-paper px-4 text-base text-ink placeholder:text-muted focus:bg-surface focus:outline-2 focus:outline-focus disabled:opacity-60 disabled:cursor-not-allowed"
               />
             )}
           </div>
         </div>
 
         {errorMsg && (
-          <p className="text-sm text-accent" role="alert">
+          <p className="text-sm text-[var(--color-error)]" role="alert">
             {errorMsg}
           </p>
         )}
@@ -541,9 +542,9 @@ export function VotingCard({
           <button
             type="submit"
             disabled={!canSubmit}
-            className={`inline-flex items-center justify-center rounded-pill px-6 py-3 text-base font-medium whitespace-nowrap transition-colors duration-150 active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed ${
+            className={`w-full sm:w-auto inline-flex items-center justify-center rounded-pill px-6 min-h-[48px] text-base font-medium whitespace-nowrap transition-colors duration-[var(--dur-short)] ease-[var(--ease-out)] active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed ${
               submittedSuccess
-                ? "bg-ink text-paper"
+                ? "bg-[var(--color-sage-pale)] text-[var(--color-olive)]"
                 : "bg-accent text-accent-ink hover:bg-accent-hover cursor-pointer"
             }`}
           >

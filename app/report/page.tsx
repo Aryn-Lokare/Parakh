@@ -72,7 +72,7 @@ export default function ReportPage() {
   if (errorMsg || !report) {
     return (
       <div className="max-w-[1120px] mx-auto px-5 md:px-8 py-16">
-        <p className="text-base text-accent" role="alert">
+        <p className="text-base text-[var(--color-error)]" role="alert">
           {errorMsg ?? "Report could not be loaded."}
         </p>
       </div>
@@ -82,22 +82,24 @@ export default function ReportPage() {
   const { totals, by_language, top_failures, visitor } = report;
 
   return (
-    <div className="max-w-[1120px] mx-auto px-5 md:px-8 py-12 md:py-16 space-y-16">
+    <div className="max-w-[1120px] mx-auto px-5 md:px-8 py-12 md:py-20 space-y-16">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
         <div className="max-w-[700px]">
-          <p className="text-xs font-medium text-accent mb-2">
+          <p className="text-xs font-medium text-[var(--color-stone)] mb-2">
             For Sarvam &amp; judges
           </p>
           <h1 className="font-display font-normal text-[length:var(--text-display-s)] leading-[1.06] tracking-[var(--tracking-display)] text-ink">
             Voice report.{" "}
-            <span className="text-muted">Game trips first, then CSV pairs</span>
+            <span className="text-[var(--color-stone)]">
+              Game trips first, then CSV pairs
+            </span>
           </h1>
         </div>
 
         <Link
           href="/vote"
-          className="inline-flex items-center justify-center rounded-pill bg-accent hover:bg-accent-hover text-accent-ink text-sm md:text-base font-medium px-6 py-3 shrink-0 whitespace-nowrap transition-colors duration-150 active:translate-y-px"
+          className="w-full sm:w-auto inline-flex items-center justify-center rounded-pill bg-accent hover:bg-accent-hover text-accent-ink text-sm md:text-base font-medium px-7 min-h-[48px] shrink-0 whitespace-nowrap transition-colors duration-[var(--dur-short)] ease-[var(--ease-out)] active:translate-y-px"
         >
           Cast more votes
         </Link>
@@ -118,14 +120,14 @@ export default function ReportPage() {
             </div>
             <Link
               href="/leaderboard"
-              className="text-sm font-medium text-accent hover:underline whitespace-nowrap"
+              className="inline-flex items-center min-h-[44px] text-sm font-medium text-[var(--color-stone)] hover:text-ink underline underline-offset-4 whitespace-nowrap"
             >
               View leaderboard
             </Link>
           </div>
 
-          <div className="border-y border-rule grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-rule">
-            <div className="py-6 md:pr-6">
+          <div className="rounded-card border border-rule bg-surface shadow-card grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-rule">
+            <div className="p-6">
               <div className="font-display font-normal text-3xl text-ink num leading-none">
                 {visitor.totals.sentences_submitted}
               </div>
@@ -135,7 +137,7 @@ export default function ReportPage() {
               </div>
             </div>
 
-            <div className="py-6 md:px-6">
+            <div className="p-6">
               <div className="font-display font-normal text-3xl text-ink num leading-none">
                 {visitor.totals.total_votes}
               </div>
@@ -144,8 +146,8 @@ export default function ReportPage() {
               </div>
             </div>
 
-            <div className="py-6 md:px-6">
-              <div className="font-display font-normal text-3xl text-accent num leading-none">
+            <div className="p-6">
+              <div className="font-display font-normal text-3xl text-[var(--color-clay)] num leading-none">
                 {visitor.totals.confirmed_trips}
               </div>
               <div className="mt-2 text-sm text-muted">
@@ -153,7 +155,7 @@ export default function ReportPage() {
               </div>
             </div>
 
-            <div className="py-6 md:pl-6">
+            <div className="p-6">
               <div className="font-display font-normal text-3xl text-ink num leading-none">
                 {visitor.totals.daily_challenge_count}
               </div>
@@ -164,11 +166,11 @@ export default function ReportPage() {
           </div>
 
           {visitor.wrong_reasons.length > 0 && (
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-2.5">
               {visitor.wrong_reasons.map((item) => (
                 <span
                   key={item.reason}
-                  className="rounded-pill bg-paper-2 px-4 py-2 text-sm text-ink num"
+                  className="rounded-pill bg-[var(--color-gold-pale)] px-4 py-1.5 text-sm text-[var(--color-clay)] num"
                 >
                   {item.reason}: {item.count}
                 </span>
@@ -190,7 +192,7 @@ export default function ReportPage() {
                   className="rounded-card border border-rule bg-surface shadow-card p-6 space-y-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center rounded-pill bg-accent text-accent-ink text-xs font-medium px-3 py-1">
+                    <span className="inline-flex items-center rounded-pill bg-[var(--color-gold-pale)] text-[var(--color-clay)] text-xs font-medium px-3 py-1">
                       Confirmed trip #{idx + 1}
                     </span>
                     <span className="text-xs text-muted num">
@@ -212,7 +214,7 @@ export default function ReportPage() {
                   <div>
                     <a
                       href={`/api/clip?path=${encodeURIComponent(trip.audio_path)}&filename=${encodeURIComponent(`trip-${idx + 1}-${trip.language}.wav`)}`}
-                      className="inline-flex items-center justify-center rounded-pill border border-rule bg-surface text-ink text-sm font-medium px-4 py-2 whitespace-nowrap transition-colors duration-150 hover:border-ink hover:bg-paper-2 active:translate-y-px"
+                      className="inline-flex items-center justify-center rounded-pill border border-rule bg-paper text-[var(--color-stone)] text-sm font-medium px-4 min-h-[40px] whitespace-nowrap transition-colors duration-150 hover:border-[var(--color-stone)] hover:bg-paper-2 active:translate-y-px"
                     >
                       Download .wav
                     </a>
@@ -245,8 +247,8 @@ export default function ReportPage() {
             </p>
           </div>
 
-          <div className="border-y border-rule grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-rule">
-            <div className="py-6 md:pr-6">
+          <div className="rounded-card border border-rule bg-surface shadow-card grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-rule">
+            <div className="p-6">
               <div className="font-display font-normal text-3xl text-ink num leading-none">
                 {totals.sentences_checked}
               </div>
@@ -255,7 +257,7 @@ export default function ReportPage() {
               </div>
             </div>
 
-            <div className="py-6 md:px-6">
+            <div className="p-6">
               <div className="font-display font-normal text-3xl text-ink num leading-none">
                 {totals.total_votes}
               </div>
@@ -264,7 +266,7 @@ export default function ReportPage() {
               </div>
             </div>
 
-            <div className="py-6 md:px-6">
+            <div className="p-6">
               <div className="font-display font-normal text-3xl text-ink num leading-none">
                 {totals.v4_pro_wins} / {totals.v4_flash_wins}
               </div>
@@ -273,7 +275,7 @@ export default function ReportPage() {
               </div>
             </div>
 
-            <div className="py-6 md:pl-6">
+            <div className="p-6">
               <div className="font-display font-normal text-3xl text-ink num leading-none">
                 {totals.confirmed_failures}
               </div>
@@ -306,10 +308,10 @@ export default function ReportPage() {
                 {top_failures.map((item, idx) => (
                   <article
                     key={item.clip_id}
-                    className="rounded-card border border-rule bg-surface shadow-card p-6 space-y-4 transition-colors duration-150 hover:border-ink"
+                    className="rounded-card border border-rule bg-surface shadow-card p-6 space-y-4 transition-colors duration-150 hover:border-[var(--color-stone)]"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex items-center rounded-pill bg-accent text-accent-ink text-xs font-medium px-3 py-1">
+                      <span className="inline-flex items-center rounded-pill bg-[var(--color-clay-soft)] text-[var(--color-clay)] text-xs font-medium px-3 py-1">
                         Confirmed failure #{idx + 1}
                       </span>
                       <div className="flex items-center gap-3 text-xs text-muted num">
@@ -334,7 +336,7 @@ export default function ReportPage() {
                     <div>
                       <a
                         href={`/api/clip?path=${encodeURIComponent(item.audio_path)}&filename=${encodeURIComponent(`failure-${idx + 1}-${item.language}-${item.model}.wav`)}`}
-                        className="inline-flex items-center justify-center rounded-pill border border-rule bg-surface text-ink text-sm font-medium px-4 py-2 whitespace-nowrap transition-colors duration-150 hover:border-ink hover:bg-paper-2 active:translate-y-px"
+                        className="inline-flex items-center justify-center rounded-pill border border-rule bg-paper text-[var(--color-stone)] text-sm font-medium px-4 min-h-[40px] whitespace-nowrap transition-colors duration-150 hover:border-[var(--color-stone)] hover:bg-paper-2 active:translate-y-px"
                       >
                         Download .wav
                       </a>
@@ -351,44 +353,47 @@ export default function ReportPage() {
               CSV results by language
             </h3>
 
-            <div className="overflow-x-auto">
+            <div className="rounded-card border border-rule bg-surface shadow-card overflow-x-auto">
               <table className="w-full text-left border-collapse text-sm md:text-base">
                 <thead>
                   <tr className="border-b border-rule text-xs text-muted">
-                    <th className="py-3 pr-4 font-medium whitespace-nowrap">
+                    <th className="py-3.5 px-5 font-medium whitespace-nowrap">
                       Language
                     </th>
-                    <th className="py-3 px-4 font-medium whitespace-nowrap">
+                    <th className="py-3.5 px-4 font-medium whitespace-nowrap">
                       Checked
                     </th>
-                    <th className="py-3 px-4 font-medium whitespace-nowrap">
+                    <th className="py-3.5 px-4 font-medium whitespace-nowrap">
                       Saaras flagged
                     </th>
-                    <th className="py-3 px-4 font-medium whitespace-nowrap">
+                    <th className="py-3.5 px-4 font-medium whitespace-nowrap">
                       Votes
                     </th>
-                    <th className="py-3 px-4 font-medium whitespace-nowrap">
+                    <th className="py-3.5 px-4 font-medium whitespace-nowrap">
                       v4 Pro wins
                     </th>
-                    <th className="py-3 px-4 font-medium whitespace-nowrap">
+                    <th className="py-3.5 px-4 font-medium whitespace-nowrap">
                       v4 Flash wins
                     </th>
-                    <th className="py-3 pl-4 font-medium whitespace-nowrap">
+                    <th className="py-3.5 px-5 font-medium whitespace-nowrap">
                       No diff
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   {by_language.length === 0 ? (
-                    <tr className="border-b border-rule">
-                      <td colSpan={7} className="py-6 text-muted">
+                    <tr>
+                      <td colSpan={7} className="py-6 px-5 text-muted">
                         No CSV sentences seeded yet.
                       </td>
                     </tr>
                   ) : (
                     by_language.map((row) => (
-                      <tr key={row.language} className="border-b border-rule">
-                        <td className="py-3.5 pr-4 font-medium text-ink">
+                      <tr
+                        key={row.language}
+                        className="border-b border-rule last:border-b-0"
+                      >
+                        <td className="py-3.5 px-5 font-medium text-ink">
                           {LANGUAGE_LABELS[row.language]}
                         </td>
                         <td className="py-3.5 px-4 num">
@@ -400,7 +405,7 @@ export default function ReportPage() {
                         <td className="py-3.5 px-4 num">{row.total_votes}</td>
                         <td className="py-3.5 px-4 num">{row.v4_pro_wins}</td>
                         <td className="py-3.5 px-4 num">{row.v4_flash_wins}</td>
-                        <td className="py-3.5 pl-4 num">{row.no_difference}</td>
+                        <td className="py-3.5 px-5 num">{row.no_difference}</td>
                       </tr>
                     ))
                   )}

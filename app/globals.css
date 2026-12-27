@@ -1,7 +1,7 @@
-/* Hallmark · shape: Blind Evaluation Workbench · genre: modern-minimal · theme: custom · redesign: full · job: listen · idea: "A quiet studio desk where listeners test Sarvam voices blind and surface real failures." · vibe: "crisp white Swiss studio, soft pills, saffron signal"
- * paper: oklch(99% 0.002 60) · accent: oklch(57% 0.21 34) · display: Geist · body: Inter · hero: two-tone Geist headline over soft language pills and live voting card · nav: edge-aligned lowercase wordmark and two text links · footer: minimal hairline mast with two navigation links · imagery: none · signature: the live blind voting workbench rising right below the language pills
- * axes: light/grotesk-sans/chromatic-orange · posture: restrained · contrast: pass · fold: pass · surface: absolute · v2.0.0 */
-/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4 · weakest: V, Swiss light paper stays restrained so the live evaluation card and Saffron CTA carry the screen */
+/* Hallmark · shape: Calm Field Journal · genre: editorial · theme: Oura warm-paper (by request) · redesign: full · job: play · idea: "A calm warm-paper voice arena where listeners test Indic speech with zero clutter." · vibe: "warm paper cream, taupe stone, single action blue"
+ * paper: #f7f1e8 · accent: #2a72de · display: Geist (kept) · body: Inter (kept) · hero: spacious serif-scale Geist opener with one decisive Action Blue pill · nav: warm cream edge-aligned logo and three links · footer: near-black stage (#19191c) with cream logo badge and For Sarvam & judges · imagery: custom parakh logo mark · signature: Peak-End dark celebration band after 10 votes or earned shots
+ * axes: warm-paper/grotesk-sans/single-action-blue · posture: restrained · contrast: pass · fold: pass · surface: calm · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · Geist/Inter typography kept verbatim per user request while full Oura surface worlds, stone neutrals, soft 24px radii, and Action Blue discipline reduce cognitive load */
 @import "tailwindcss";
 @import "./tokens.css";
 @import "./base.css" layer(base);
@@ -38,8 +38,23 @@
   }
 }
 
+@keyframes peakPop {
+  from {
+    opacity: 0;
+    transform: scale(0.985) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
 .animate-fade-rise {
-  animation: fadeRise 500ms var(--ease-out) both;
+  animation: fadeRise 480ms var(--ease-out) both;
+}
+
+.animate-peak-pop {
+  animation: peakPop 420ms var(--ease-out) both;
 }
 
 .animate-pulse-dot {
@@ -47,7 +62,31 @@
 }
 
 .animate-toast {
-  animation: toastSlideUp 200ms var(--ease-out) both;
+  animation: toastSlideUp 220ms var(--ease-out) both;
+}
+
+.onboarding-banner-mesh {
+  background:
+    radial-gradient(circle at 18% 25%, var(--color-mesh-sage) 0%, transparent 58%),
+    radial-gradient(circle at 78% 20%, var(--color-mesh-peach) 0%, transparent 56%),
+    radial-gradient(circle at 52% 85%, var(--color-mesh-amber) 0%, transparent 65%),
+    var(--color-gold-pale);
+}
+
+.hero-grained {
+  position: relative;
+  isolation: isolate;
+}
+
+.hero-grained::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background-size: 200px 200px;
+  opacity: var(--texture-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 9 -4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
 }
 
 .js [data-reveal] {
@@ -63,6 +102,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .animate-fade-rise,
+  .animate-peak-pop,
+  .animate-pulse-dot,
+  .animate-toast {
+    animation: none;
+  }
   .js [data-reveal] {
     opacity: 1;
     transform: none;

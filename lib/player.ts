@@ -1,8 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
-import { getSupabaseAdmin } from "./supabase";
+import { getSupabaseAdmin, isSupabaseConfigured } from "./supabase";
 
 export const PLAYER_COOKIE_NAME = "parakh_player_token";
+export const PLAYER_ONBOARDED_COOKIE_NAME = "parakh_onboarded";
+
+export function isDefaultNickname(nickname?: string | null): boolean {
+  const clean = (nickname ?? "").trim().toLowerCase();
+  return !clean || clean === "player";
+}
 
 export function hashRequestIp(request: NextRequest): string {
   const forwarded = request.headers.get("x-forwarded-for");
@@ -131,4 +137,64 @@ export function attachPlayerCookie(res: NextResponse, token: string): void {
     maxAge: 60 * 60 * 24 * 365,
     secure: process.env.NODE_ENV === "production",
   });
+}
+
+export function attachOnboardedCookie(res: NextResponse): void {
+  res.cookies.set(PLAYER_ONBOARDED_COOKIE_NAME, "1", {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+    secure: process.env.NODE_ENV === "production",
+  });
+}
+
+export async function checkPlayerOnboarded(
+  token?: string | null,
+  onboardedCookie?: string | null,
+): Promise<boolean> {
+  const cleanToken = token?.trim();
+  if (!isSupabaseConfigured()) {
+    return onboardedCookie === "1";
+  }
+  if (!cleanToken || cleanToken.length < 16) {
+    return false;
+  }
+
+  try {
+    const supabase = getSupabaseAdmin();
+    let { data, error } = await supabase
+      .from("players")
+      .select("onboarding_done, languages")
+      .eq("cookie_token", cleanToken)
+      .maybeSingle();
+
+    if (error && /onboarding_done/i.test(error.message)) {
+      const legacy = await supabase
+        .from("players")
+        .select("languages")
+        .eq("cookie_token", cleanToken)
+        .maybeSingle();
+      error = legacy.error;
+      data = legacy.data
+        ? {
+            onboarding_done:
+              Array.isArray(legacy.data.languages) &&
+              legacy.data.languages.length > 0,
+            languages: legacy.data.languages,
+          }
+        : null;
+    }
+
+    if (error || !data) {
+      return false;
+    }
+
+    return Boolean(
+      data.onboarding_done ||
+        (Array.isArray(data.languages) && data.languages.length > 0),
+    );
+  } catch {
+    return onboardedCookie === "1";
+  }
 }

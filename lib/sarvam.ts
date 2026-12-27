@@ -205,22 +205,66 @@ export async function checkWithSaaras(params: {
   return { transcript, flagged, similarity };
 }
 
+const ALLOWED_STT_MIMES = new Set([
+  "audio/mpeg",
+  "audio/mp3",
+  "audio/mpeg3",
+  "audio/x-mpeg-3",
+  "audio/x-mp3",
+  "audio/wav",
+  "audio/x-wav",
+  "audio/wave",
+  "audio/pcm_s16le",
+  "audio/l16",
+  "audio/raw",
+  "application/octet-stream",
+  "audio/aac",
+  "audio/x-aac",
+  "audio/aiff",
+  "audio/x-aiff",
+  "audio/ogg",
+  "audio/opus",
+  "audio/flac",
+  "audio/x-flac",
+  "audio/mp4",
+  "audio/x-m4a",
+  "audio/amr",
+  "audio/x-ms-wma",
+  "audio/webm",
+  "video/webm",
+]);
+
+function normalizeSttContentType(rawMime: string, filename: string): string {
+  const base = rawMime.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (ALLOWED_STT_MIMES.has(base)) return base;
+  const ext = filename.split(".").pop()?.trim().toLowerCase();
+  if (ext === "mp4" || ext === "m4a") return "audio/mp4";
+  if (ext === "ogg") return "audio/ogg";
+  if (ext === "opus") return "audio/opus";
+  if (ext === "wav") return "audio/wav";
+  if (ext === "mp3") return "audio/mpeg";
+  return "audio/webm";
+}
+
 export async function transcribeSpokenInput(params: {
   audioBuffer: Buffer;
   mimeType: string;
   filename: string;
   language?: LanguageKey;
+  autoDetect?: boolean;
 }): Promise<{ transcript: string; languageCode: string | null }> {
   const client = getSarvamClient();
   const sttModel = (process.env.SARVAM_STT_MODEL ||
     "saaras:v4") as SarvamAI.SpeechToTextModel;
+  const contentType = normalizeSttContentType(params.mimeType, params.filename);
 
-  const mode: SarvamAI.Mode = params.language
-    ? LANGUAGE_TO_STT_MODE[params.language]
-    : "codemix";
-  const languageCode: SarvamAI.SpeechToTextLanguage = params.language
-    ? LANGUAGE_TO_BCP47[params.language]
-    : "unknown";
+  const useAuto = Boolean(params.autoDetect || !params.language);
+  const mode: SarvamAI.Mode = useAuto
+    ? "codemix"
+    : LANGUAGE_TO_STT_MODE[params.language!];
+  const languageCode: SarvamAI.SpeechToTextLanguage = useAuto
+    ? "unknown"
+    : LANGUAGE_TO_BCP47[params.language!];
 
   let lastErr: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -230,7 +274,7 @@ export async function transcribeSpokenInput(params: {
           file: {
             data: params.audioBuffer,
             filename: params.filename,
-            contentType: params.mimeType,
+            contentType,
           },
           model: sttModel,
           mode,

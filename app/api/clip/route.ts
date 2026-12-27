@@ -25,24 +25,31 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Invalid clip path." }, { status: 400 });
   }
 
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase.storage
-    .from(VOICE_CLIPS_BUCKET)
-    .download(path);
+  try {
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase.storage
+      .from(VOICE_CLIPS_BUCKET)
+      .download(path);
 
-  if (error || !data) {
+    if (error || !data) {
+      return NextResponse.json(
+        { error: error?.message ?? "Clip not found." },
+        { status: 404 },
+      );
+    }
+
+    const buffer = await data.arrayBuffer();
+    return new Response(buffer, {
+      headers: {
+        "Content-Type": "audio/wav",
+        "Content-Disposition": `attachment; filename="${safeFilename}"`,
+        "Cache-Control": "public, max-age=3600",
+      },
+    });
+  } catch {
     return NextResponse.json(
-      { error: error?.message ?? "Clip not found." },
-      { status: 404 },
+      { error: "Failed downloading clip." },
+      { status: 500 },
     );
   }
-
-  const buffer = await data.arrayBuffer();
-  return new Response(buffer, {
-    headers: {
-      "Content-Type": "audio/wav",
-      "Content-Disposition": `attachment; filename="${safeFilename}"`,
-      "Cache-Control": "public, max-age=3600",
-    },
-  });
 }

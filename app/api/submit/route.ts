@@ -42,10 +42,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  const language = body.language as LanguageKey | undefined;
-  if (!language || !VALID_LANGUAGES.has(language)) {
+  const rawLanguage = (body.language ?? "auto").trim();
+  const isAuto = rawLanguage === "auto";
+  const requestedLanguage = isAuto ? null : (rawLanguage as LanguageKey);
+  if (
+    !isAuto &&
+    (!requestedLanguage || !VALID_LANGUAGES.has(requestedLanguage))
+  ) {
     return NextResponse.json(
-      { error: "Choose one of the four supported languages." },
+      { error: "Choose Auto-detect or one of the four supported languages." },
       { status: 400 },
     );
   }
@@ -72,16 +77,21 @@ export async function POST(request: NextRequest) {
   const { player, isNewCookie } = playerState;
 
   // Check duplicate (ignore case, whitespace, punctuation) without spending a shot
-  const { data: existingDups } = await supabase
+  let dupQuery = supabase
     .from("sentences")
     .select(
       "id, player_id, text, language, status, clips(id, audio_path, saaras_transcript, saaras_flagged)",
     )
-    .eq("language", language)
     .eq("normalized_text", normalizedText)
     .eq("source", "visitor")
     .in("status", ["public", "review"])
     .limit(5);
+
+  if (requestedLanguage) {
+    dupQuery = dupQuery.eq("language", requestedLanguage);
+  }
+
+  const { data: existingDups } = await dupQuery;
 
   const visibleDup = (existingDups ?? []).find(
     (row) => row.status === "public" || row.player_id === player.id,
@@ -142,15 +152,15 @@ export async function POST(request: NextRequest) {
     return errRes;
   }
 
-  // Rate limit: 5/hour per player, 25/hour per hashed IP
+  // Rate limit: 25/hour per player (shots already gate volume), 60/hour per hashed IP
   const ipHash = hashRequestIp(request);
   const { data: rateData, error: rateErr } = await supabase.rpc(
     "check_and_record_rate_limit",
     {
       p_player_id: player.id,
       p_ip_hash: ipHash,
-      p_player_limit: 5,
-      p_ip_limit: 25,
+      p_player_limit: 25,
+      p_ip_limit: 60,
     },
   );
 
@@ -162,7 +172,7 @@ export async function POST(request: NextRequest) {
     const reason = rateData?.reason;
     const message =
       reason === "player_rate_limit"
-        ? "Hourly limit reached (5 sentences per hour). Keep voting while you wait, and try again soon."
+        ? "Hourly limit reached (25 sentences per hour). Keep voting while you wait, and try again soon."
         : "Too many submissions from this network right now. Please try again in a little while.";
     const rateRes = NextResponse.json(
       { error: message, code: reason, shotsLeft: player.shots },
@@ -172,7 +182,7 @@ export async function POST(request: NextRequest) {
     return rateRes;
   }
 
-  // Safety check with sarvam-105b before spending a shot or calling TTS
+  // Safety check + language classification with sarvam-105b before spending a shot or calling TTS
   const safety = await checkTextSafety(text);
   if (safety.verdict === "unsafe") {
     const unsafeRes = NextResponse.json(
@@ -187,6 +197,9 @@ export async function POST(request: NextRequest) {
     if (isNewCookie) attachPlayerCookie(unsafeRes, player.cookie_token);
     return unsafeRes;
   }
+
+  const resolvedLanguage: LanguageKey =
+    requestedLanguage ?? safety.detectedLanguage;
 
   // Reserve 1 shot + daily cap atomically before calling TTS
   const { data: reserveData, error: reserveErr } = await supabase.rpc(
@@ -226,7 +239,7 @@ export async function POST(request: NextRequest) {
   try {
     const { audioBuffer, speaker } = await synthesizeSpeech({
       text,
-      language,
+      language: resolvedLanguage,
       variant: "v4_pro",
     });
 
@@ -235,7 +248,7 @@ export async function POST(request: NextRequest) {
       .insert({
         text,
         normalized_text: normalizedText,
-        language,
+        language: resolvedLanguage,
         category: "visitor",
         source: "visitor",
         player_id: player.id,
@@ -274,7 +287,7 @@ export async function POST(request: NextRequest) {
     try {
       const stt = await checkWithSaaras({
         audioBuffer,
-        language,
+        language: resolvedLanguage,
         originalText: text,
       });
       saarasTranscript = stt.transcript;
@@ -302,7 +315,8 @@ export async function POST(request: NextRequest) {
       duplicate: false,
       sentenceId: createdSentenceId,
       text,
-      language,
+      language: resolvedLanguage,
+      autoDetected: isAuto,
       status: sentenceStatus,
       safetyStatus,
       audioUrl: getClipPublicUrl(audioPath),

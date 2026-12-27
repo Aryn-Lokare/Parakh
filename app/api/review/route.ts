@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { connection, NextResponse, type NextRequest } from "next/server";
+import { isValidUuid } from "@/lib/game-validation";
 import {
   attachReviewCookie,
   clearReviewCookie,
@@ -173,7 +174,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (
-      !body.sentenceId ||
+      !isValidUuid(body.sentenceId) ||
       (body.decision !== "approve" && body.decision !== "reject")
     ) {
       return NextResponse.json(

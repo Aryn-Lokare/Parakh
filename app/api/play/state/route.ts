@@ -2,8 +2,10 @@ import { cookies } from "next/headers";
 import { connection, NextResponse } from "next/server";
 import { getTodayDailyChallenge } from "@/lib/daily-challenge";
 import {
+  attachOnboardedCookie,
   attachPlayerCookie,
   getOrCreatePlayer,
+  isDefaultNickname,
   PLAYER_COOKIE_NAME,
 } from "@/lib/player";
 import {
@@ -46,7 +48,7 @@ export async function GET() {
           .eq("player_id", player.id)
           .eq("source", "visitor")
           .order("created_at", { ascending: false })
-          .limit(8),
+          .limit(24),
         supabase
           .from("votes")
           .select("*", { count: "exact", head: true })
@@ -118,6 +120,8 @@ export async function GET() {
           shots: player.shots,
           languages: player.languages,
           onboardingDone: player.onboarding_done,
+          onboarded: player.onboarding_done,
+          needsNickname: isDefaultNickname(player.nickname),
           totalVotes: voteCount,
           votesTowardNextShot: voteCount % 5,
         },
@@ -131,6 +135,9 @@ export async function GET() {
 
     if (isNewCookie) {
       attachPlayerCookie(res, player.cookie_token);
+    }
+    if (player.onboarding_done) {
+      attachOnboardedCookie(res);
     }
     return res;
   } catch (err) {

@@ -183,7 +183,7 @@ export function BlindVoteWorkbench({
     }
     if ((stats?.awardedShots ?? 0) > 0) {
       setBonusBanner(
-        `+${stats?.awardedShots} shot earned! You now have enough to play again.`,
+        `+${stats?.awardedShots} shot earned! You are ready to submit another sentence.`,
       );
     }
   };
@@ -207,14 +207,14 @@ export function BlindVoteWorkbench({
 
   return (
     <div>
-      {/* Language Selector */}
-      <div>
+      {/* Calm Language Selector */}
+      <div className="max-w-[820px] mx-auto text-center">
         <p className="text-lg md:text-[21px] leading-[1.4] text-ink font-normal">
           Which languages are you comfortable with?
         </p>
 
         <div
-          className="mt-5 flex flex-wrap gap-3"
+          className="mt-5 flex flex-wrap items-center justify-center gap-2.5"
           role="group"
           aria-label="Filter voting cards by language"
         >
@@ -227,10 +227,10 @@ export function BlindVoteWorkbench({
                 key={lang.key}
                 type="button"
                 onClick={() => handleLanguageChange(lang.key)}
-                className={`rounded-pill px-5 py-2.5 text-sm md:text-base font-normal whitespace-nowrap cursor-pointer transition-colors duration-150 active:translate-y-px ${
+                className={`rounded-pill px-5 min-h-[44px] text-sm md:text-base font-medium whitespace-nowrap cursor-pointer transition-colors duration-[var(--dur-short)] ease-[var(--ease-out)] active:translate-y-px ${
                   active
-                    ? "bg-ink text-paper"
-                    : "bg-paper-2 text-ink hover:bg-paper-3"
+                    ? "bg-[var(--color-stone)] text-[var(--color-on-stone)]"
+                    : "bg-surface border border-rule text-[var(--color-stone)] hover:bg-paper-2"
                 }`}
               >
                 {lang.label}
@@ -239,26 +239,24 @@ export function BlindVoteWorkbench({
           })}
         </div>
 
-        {/* Clean player controls & shot progress */}
-        <div className="mt-5 pt-5 border-t border-rule flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex items-center gap-2 rounded-pill bg-paper-2 hover:bg-paper-3 px-4 py-2 text-sm text-ink cursor-pointer transition-colors duration-150">
-              <input
-                type="checkbox"
-                checked={onlyUnvoted}
-                onChange={(e) => {
-                  setLoading(true);
-                  setPage(1);
-                  setOnlyUnvoted(e.target.checked);
-                }}
-                className="accent-accent w-4 h-4"
-              />
-              <span>Hide voted</span>
-            </label>
-          </div>
+        {/* Clean controls & shot progress */}
+        <div className="mt-6 pt-5 border-t border-rule flex flex-wrap items-center justify-center gap-4">
+          <label className="inline-flex items-center gap-2 rounded-pill bg-surface border border-rule hover:bg-paper-2 px-4 min-h-[44px] text-sm text-ink cursor-pointer transition-colors duration-150">
+            <input
+              type="checkbox"
+              checked={onlyUnvoted}
+              onChange={(e) => {
+                setLoading(true);
+                setPage(1);
+                setOnlyUnvoted(e.target.checked);
+              }}
+              className="accent-accent w-4 h-4"
+            />
+            <span>Hide voted</span>
+          </label>
 
-          <div className="flex flex-wrap items-center gap-4 text-sm text-muted num">
-            <span>
+          <div className="flex flex-wrap items-center justify-center gap-4 text-sm text-muted num">
+            <span className="rounded-pill bg-[var(--color-gold-pale)] px-3.5 py-1 text-xs font-medium text-[var(--color-clay)]">
               {votesNeededForNextShot} more{" "}
               {votesNeededForNextShot === 1 ? "vote" : "votes"} for +1 shot
             </span>
@@ -277,12 +275,14 @@ export function BlindVoteWorkbench({
       </div>
 
       {/* Feed Body */}
-      <div className="mt-8 space-y-6">
+      <div className="mt-10 space-y-8">
         {playerShots === 0 && (
-          <div className="rounded-card border border-rule bg-paper-2 p-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="max-w-[820px] mx-auto rounded-card border border-rule bg-[var(--color-clay-soft)] p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left animate-fade-rise">
             <div>
-              <p className="text-sm font-medium text-ink">No shots left to submit</p>
-              <p className="text-sm text-muted num">
+              <p className="text-base font-medium text-ink">
+                No shots left to submit
+              </p>
+              <p className="text-sm text-[var(--color-stone)] num">
                 Vote on {votesNeededForNextShot} more{" "}
                 {votesNeededForNextShot === 1 ? "clip" : "clips"} to earn your
                 next shot.
@@ -294,31 +294,43 @@ export function BlindVoteWorkbench({
           </div>
         )}
 
+        {/* Peak-End Celebration Milestone at 10+ votes */}
         {playerTotalVotes >= 10 && (
-          <div className="rounded-card border border-rule bg-paper-2 p-5 flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-base font-medium text-ink">
-                You have cast {playerTotalVotes} votes
+          <div className="max-w-[820px] mx-auto rounded-card bg-[var(--color-ink-band-soft)] text-[var(--color-on-dark)] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5 text-center sm:text-left animate-peak-pop">
+            <div className="space-y-1">
+              <p className="text-lg font-medium num">
+                {playerTotalVotes} clips judged
               </p>
-              <p className="text-sm text-muted">
-                Check how players rank and see confirmed trips.
+              <p className="text-sm text-[var(--color-mute)]">
+                Your verdicts help surface real voice slips. Check the live
+                standings or submit another sentence.
               </p>
             </div>
-            <Link
-              href="/leaderboard"
-              className="inline-flex items-center justify-center rounded-pill bg-accent hover:bg-accent-hover text-accent-ink text-sm md:text-base font-medium px-6 py-2.5 whitespace-nowrap transition-colors duration-150 active:translate-y-px"
-            >
-              See leaderboard
-            </Link>
+            <div className="flex flex-wrap items-center justify-center sm:justify-end gap-3 shrink-0">
+              <Link
+                href="/leaderboard"
+                className="w-full sm:w-auto inline-flex items-center justify-center rounded-pill bg-accent hover:bg-accent-hover text-accent-ink text-sm md:text-base font-medium px-6 min-h-[44px] whitespace-nowrap transition-colors duration-[var(--dur-short)] ease-[var(--ease-out)] active:translate-y-px"
+              >
+                See leaderboard
+              </Link>
+              <Link
+                href="/play"
+                className="w-full sm:w-auto inline-flex items-center justify-center rounded-pill bg-paper text-[var(--color-stone)] hover:bg-paper-2 text-sm md:text-base font-medium px-5 min-h-[44px] whitespace-nowrap transition-colors duration-150 active:translate-y-px"
+              >
+                Play again
+              </Link>
+            </div>
           </div>
         )}
 
         {bonusBanner && (
-          <div className="rounded-[var(--radius-well)] border border-rule bg-paper-2 px-5 py-3 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-sm font-medium text-ink">{bonusBanner}</span>
+          <div className="max-w-[820px] mx-auto rounded-card border border-rule bg-[var(--color-sage-pale)] px-5 py-4 flex flex-wrap items-center justify-center sm:justify-between gap-3 text-center animate-peak-pop">
+            <span className="text-sm font-medium text-[var(--color-olive)]">
+              {bonusBanner}
+            </span>
             <Link
               href="/play"
-              className="text-sm font-medium text-accent hover:underline whitespace-nowrap"
+              className="text-sm font-medium text-ink underline underline-offset-4 whitespace-nowrap"
             >
               Go to Play
             </Link>
@@ -326,7 +338,7 @@ export function BlindVoteWorkbench({
         )}
 
         {!configured ? (
-          <div className="rounded-card border border-rule bg-surface shadow-card p-6 md:p-8 space-y-3">
+          <div className="max-w-[760px] mx-auto rounded-card border border-rule bg-surface shadow-card p-6 md:p-8 text-center space-y-3">
             <h2 className="font-display font-normal text-[length:var(--text-title)] leading-[1.2] text-ink">
               Voting temporarily unavailable
             </h2>
@@ -335,15 +347,15 @@ export function BlindVoteWorkbench({
             </p>
           </div>
         ) : loading ? (
-          <div className="rounded-card border border-rule bg-surface shadow-card p-8 text-base text-muted">
+          <div className="max-w-[760px] mx-auto rounded-card border border-rule bg-surface shadow-card p-8 text-center text-base text-muted">
             Loading voice clips…
           </div>
         ) : errorMsg ? (
-          <div className="rounded-card border border-rule bg-surface shadow-card p-6 md:p-8 space-y-4">
+          <div className="max-w-[760px] mx-auto rounded-card border border-rule bg-surface shadow-card p-6 md:p-8 text-center space-y-4">
             <h2 className="font-display font-normal text-[length:var(--text-title)] leading-[1.2] text-ink">
               Could not load voice clips
             </h2>
-            <p className="text-base text-accent" role="alert">
+            <p className="text-base text-[var(--color-error)]" role="alert">
               {errorMsg}
             </p>
             <button
@@ -352,13 +364,13 @@ export function BlindVoteWorkbench({
                 setLoading(true);
                 setReloadNonce((n) => n + 1);
               }}
-              className="inline-flex items-center justify-center rounded-pill bg-ink text-paper text-sm font-medium px-6 py-3 whitespace-nowrap cursor-pointer transition-opacity duration-150 hover:opacity-90 active:translate-y-px"
+              className="inline-flex items-center justify-center rounded-pill bg-[var(--color-stone)] text-[var(--color-on-stone)] text-sm font-medium px-6 min-h-[44px] whitespace-nowrap cursor-pointer transition-opacity duration-150 hover:opacity-90 active:translate-y-px"
             >
               Retry
             </button>
           </div>
         ) : items.length === 0 ? (
-          <div className="rounded-card border border-rule bg-surface shadow-card p-6 md:p-8 space-y-4">
+          <div className="max-w-[760px] mx-auto rounded-card border border-rule bg-surface shadow-card p-6 sm:p-8 text-center space-y-4">
             <h2 className="font-display font-normal text-[length:var(--text-title)] leading-[1.2] text-ink">
               No clips left to vote on here
             </h2>
@@ -366,16 +378,16 @@ export function BlindVoteWorkbench({
               Try another language above or submit your own tricky sentence for
               other listeners to judge.
             </p>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-3">
               <Link
                 href="/play"
-                className="inline-flex items-center justify-center rounded-pill bg-accent hover:bg-accent-hover text-accent-ink text-sm font-medium px-6 py-3 whitespace-nowrap transition-colors duration-150 active:translate-y-px"
+                className="w-full sm:w-auto inline-flex items-center justify-center rounded-pill bg-accent hover:bg-accent-hover text-accent-ink text-sm font-medium px-6 min-h-[44px] whitespace-nowrap transition-colors duration-[var(--dur-short)] ease-[var(--ease-out)] active:translate-y-px"
               >
                 Submit a tricky sentence
               </Link>
               <Link
                 href="/leaderboard"
-                className="inline-flex items-center justify-center rounded-pill border border-rule bg-surface hover:border-ink text-ink text-sm font-medium px-6 py-3 whitespace-nowrap transition-colors duration-150 active:translate-y-px"
+                className="w-full sm:w-auto inline-flex items-center justify-center rounded-pill border border-[var(--color-stone)] bg-surface hover:bg-paper text-[var(--color-stone)] text-sm font-medium px-6 min-h-[44px] whitespace-nowrap transition-colors duration-150 active:translate-y-px"
               >
                 See leaderboard
               </Link>
@@ -384,13 +396,19 @@ export function BlindVoteWorkbench({
         ) : (
           <>
             {feedMode === "csv_fallback" && (
-              <p className="text-sm text-muted">
+              <p className="text-sm text-muted text-center">
                 No new player sentences left here. Extra voice pairs are shown
                 so you can keep earning shots.
               </p>
             )}
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div
+              className={
+                items.length === 1
+                  ? "max-w-[560px] mx-auto"
+                  : "grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8"
+              }
+            >
               {items.map((ballot, idx) => (
                 <VotingCard
                   key={ballot.sentenceId}
@@ -405,12 +423,12 @@ export function BlindVoteWorkbench({
 
             {/* Pagination */}
             {totalPages > 1 && (
-              <div className="pt-4 flex flex-wrap items-center justify-between gap-4">
+              <div className="pt-4 flex flex-wrap items-center justify-center gap-4">
                 <button
                   type="button"
                   disabled={page <= 1}
                   onClick={() => handlePageChange(page - 1)}
-                  className="rounded-pill border border-rule bg-surface text-ink text-sm font-medium px-5 py-2.5 whitespace-nowrap cursor-pointer transition-colors duration-150 hover:border-ink hover:bg-paper-2 active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="rounded-pill border border-rule bg-surface text-[var(--color-stone)] text-sm font-medium px-5 min-h-[44px] whitespace-nowrap cursor-pointer transition-colors duration-150 hover:border-[var(--color-stone)] hover:bg-paper-2 active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Previous
                 </button>
@@ -423,7 +441,7 @@ export function BlindVoteWorkbench({
                   type="button"
                   disabled={page >= totalPages}
                   onClick={() => handlePageChange(page + 1)}
-                  className="rounded-pill border border-rule bg-surface text-ink text-sm font-medium px-5 py-2.5 whitespace-nowrap cursor-pointer transition-colors duration-150 hover:border-ink hover:bg-paper-2 active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="rounded-pill border border-rule bg-surface text-[var(--color-stone)] text-sm font-medium px-5 min-h-[44px] whitespace-nowrap cursor-pointer transition-colors duration-150 hover:border-[var(--color-stone)] hover:bg-paper-2 active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Next
                 </button>

@@ -112,16 +112,18 @@ export default function ReviewPage() {
   };
 
   return (
-    <div className="max-w-[1120px] mx-auto px-5 md:px-8 py-12 md:py-16">
-      <div className="max-w-[760px] flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <div className="max-w-[1120px] mx-auto px-5 md:px-8 py-12 md:py-20">
+      <div className="max-w-[720px] mx-auto flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display font-normal text-[length:var(--text-display-s)] leading-[1.06] tracking-[var(--tracking-display)] text-ink">
             Moderation review.{" "}
-            <span className="text-muted">Unsure and reported sentences</span>
+            <span className="text-[var(--color-stone)]">
+              Unsure and reported sentences
+            </span>
           </h1>
           <p className="mt-3 text-base text-muted">
-            Sentences flagged unsure by the safety classifier or hidden after 2
-            reports wait here before appearing on /vote.
+            Sentences flagged unsure or hidden after 2 reports wait here before
+            appearing on /vote.
           </p>
         </div>
 
@@ -129,14 +131,14 @@ export default function ReviewPage() {
           <button
             type="button"
             onClick={handleLogout}
-            className="text-sm text-muted hover:text-ink underline underline-offset-4 whitespace-nowrap cursor-pointer self-start sm:self-end"
+            className="inline-flex items-center min-h-[44px] text-sm text-[var(--color-stone)] hover:text-ink underline underline-offset-4 whitespace-nowrap cursor-pointer self-start sm:self-end"
           >
             Lock review
           </button>
         )}
       </div>
 
-      <div className="mt-10 max-w-[760px] space-y-6">
+      <div className="mt-10 max-w-[720px] mx-auto space-y-6">
         {loading ? (
           <div className="rounded-card border border-rule bg-surface shadow-card p-8 text-base text-muted">
             Checking review session…
@@ -151,7 +153,7 @@ export default function ReviewPage() {
         ) : !authenticated ? (
           <form
             onSubmit={handleLogin}
-            className="rounded-card border border-rule bg-surface shadow-card p-6 md:p-8 space-y-5"
+            className="rounded-card border border-rule bg-surface shadow-card p-6 sm:p-8 space-y-5"
           >
             <h2 className="font-display font-normal text-[length:var(--text-title)] leading-[1.2] text-ink">
               Enter review password
@@ -169,12 +171,12 @@ export default function ReviewPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter REVIEW_PASSWORD"
-                className="w-full h-11 rounded-[var(--radius-well)] border border-rule bg-surface px-4 text-base text-ink placeholder:text-muted focus:outline-2 focus:outline-focus"
+                className="w-full h-12 rounded-[var(--radius-well)] border border-rule bg-paper px-4 text-base text-ink placeholder:text-muted focus:bg-surface focus:outline-2 focus:outline-focus"
               />
             </div>
 
             {authError && (
-              <p className="text-sm text-accent" role="alert">
+              <p className="text-sm text-[var(--color-error)]" role="alert">
                 {authError}
               </p>
             )}
@@ -182,7 +184,7 @@ export default function ReviewPage() {
             <button
               type="submit"
               disabled={!password}
-              className="inline-flex items-center justify-center rounded-pill bg-accent hover:bg-accent-hover text-accent-ink text-base font-medium px-6 py-3 whitespace-nowrap cursor-pointer disabled:opacity-50"
+              className="w-full sm:w-auto inline-flex items-center justify-center rounded-pill bg-accent hover:bg-accent-hover text-accent-ink text-base font-medium px-7 min-h-[48px] whitespace-nowrap cursor-pointer disabled:opacity-50"
             >
               Open review queue
             </button>
@@ -197,7 +199,7 @@ export default function ReviewPage() {
             </p>
             <Link
               href="/vote"
-              className="inline-flex items-center justify-center rounded-pill border border-rule bg-surface hover:border-ink px-5 py-2.5 text-sm font-medium text-ink"
+              className="inline-flex items-center justify-center rounded-pill border border-rule bg-paper hover:border-[var(--color-stone)] px-5 min-h-[44px] text-sm font-medium text-[var(--color-stone)]"
             >
               Go to /vote
             </Link>
@@ -240,7 +242,7 @@ export default function ReviewPage() {
                 )}
 
                 {item.reportReasons.length > 0 && (
-                  <p className="text-xs text-accent">
+                  <p className="text-xs text-[var(--color-error)]">
                     Report notes: {item.reportReasons.join("; ")}
                   </p>
                 )}
@@ -250,7 +252,7 @@ export default function ReviewPage() {
                     type="button"
                     disabled={busyId === item.sentenceId}
                     onClick={() => handleDecision(item.sentenceId, "approve")}
-                    className="rounded-pill bg-ink text-paper text-sm font-medium px-5 py-2.5 cursor-pointer hover:opacity-90 disabled:opacity-50"
+                    className="rounded-pill bg-[var(--color-stone)] text-[var(--color-on-stone)] text-sm font-medium px-5 min-h-[44px] cursor-pointer hover:opacity-90 disabled:opacity-50"
                   >
                     Approve to public
                   </button>
@@ -258,7 +260,7 @@ export default function ReviewPage() {
                     type="button"
                     disabled={busyId === item.sentenceId}
                     onClick={() => handleDecision(item.sentenceId, "reject")}
-                    className="rounded-pill bg-paper-2 text-accent hover:bg-paper-3 text-sm font-medium px-5 py-2.5 cursor-pointer disabled:opacity-50"
+                    className="rounded-pill bg-[var(--color-clay-soft)] text-[var(--color-clay)] hover:bg-paper-2 text-sm font-medium px-5 min-h-[44px] cursor-pointer disabled:opacity-50"
                   >
                     Reject
                   </button>

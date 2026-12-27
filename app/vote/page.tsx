@@ -18,8 +18,8 @@ export default function VotePage({
   searchParams: Promise<{ lang?: string }>;
 }) {
   return (
-    <div className="max-w-[1120px] mx-auto px-5 md:px-8 py-12 md:py-16">
-      <div className="max-w-[760px]">
+    <div className="max-w-[1040px] mx-auto px-5 md:px-8 py-12 md:py-16">
+      <div className="max-w-[760px] mx-auto text-center">
         <h1 className="font-display font-normal text-[length:var(--text-display-s)] leading-[1.06] tracking-[var(--tracking-display)] text-ink">
           Vote on clips.{" "}
           <span className="text-muted">Listen before judging</span>
@@ -32,7 +32,7 @@ export default function VotePage({
       <div className="mt-10">
         <Suspense
           fallback={
-            <div className="rounded-card border border-rule bg-surface p-8 text-base text-muted">
+            <div className="max-w-[760px] mx-auto rounded-card border border-rule bg-surface p-8 text-center text-base text-muted">
               Loading voice clips…
             </div>
           }
@@ -41,7 +41,7 @@ export default function VotePage({
         </Suspense>
       </div>
 
-      <div className="mt-8 flex flex-wrap gap-6">
+      <div className="mt-10 flex flex-wrap items-center justify-center gap-6">
         <Link
           href="/"
           className="text-sm text-muted hover:text-ink underline underline-offset-4 transition-colors duration-150 whitespace-nowrap"

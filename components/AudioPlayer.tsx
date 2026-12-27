@@ -64,7 +64,13 @@ export function AudioPlayer({
   };
 
   return (
-    <div className="rounded-[var(--radius-well)] bg-paper-2 p-4 transition-colors duration-150 hover:bg-paper-3/60">
+    <div
+      className={`rounded-[var(--radius-well)] border p-3.5 sm:p-4 transition-colors duration-[var(--dur-short)] ease-[var(--ease-out)] ${
+        isPlaying
+          ? "border-[var(--color-stone)] bg-paper"
+          : "border-rule bg-paper hover:bg-paper-2/60"
+      }`}
+    >
       <audio
         ref={audioRef}
         src={src}
@@ -89,18 +95,18 @@ export function AudioPlayer({
         }}
       />
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3.5 sm:gap-4">
         <button
           type="button"
           onClick={togglePlay}
-          className="inline-flex items-center gap-2 rounded-pill bg-ink text-paper text-sm font-medium px-4 py-2 shrink-0 whitespace-nowrap cursor-pointer transition-opacity duration-150 hover:opacity-90 active:translate-y-px"
+          className="inline-flex items-center justify-center gap-2 rounded-pill bg-[var(--color-stone)] text-[var(--color-on-stone)] text-sm font-medium px-4 min-h-[44px] shrink-0 whitespace-nowrap cursor-pointer transition-opacity duration-150 hover:opacity-90 active:translate-y-px"
           aria-label={isPlaying ? `Pause ${label}` : `Play ${label}`}
         >
           {isPlaying ? (
             <>
               <span
                 aria-hidden="true"
-                className="inline-block w-2 h-2 rounded-full bg-accent animate-pulse-dot"
+                className="inline-block w-2 h-2 rounded-full bg-paper animate-pulse-dot"
               />
               <span>Pause</span>
             </>
@@ -122,7 +128,7 @@ export function AudioPlayer({
         <div className="flex-1 min-w-0">
           <div className="h-1.5 w-full rounded-full bg-rule overflow-hidden">
             <div
-              className="h-full w-full bg-ink origin-left transition-transform duration-150 ease-linear"
+              className="h-full w-full bg-[var(--color-stone)] origin-left transition-transform duration-150 ease-linear"
               style={{ transform: `scaleX(${progress / 100})` }}
             />
           </div>
@@ -136,13 +142,15 @@ export function AudioPlayer({
               <button
                 type="button"
                 onClick={handleRetry}
-                className="text-accent hover:underline font-medium cursor-pointer"
+                className="text-[var(--color-error)] hover:underline font-medium cursor-pointer"
               >
                 Retry audio
               </button>
             ) : (
               hasFinished && (
-                <span className="text-ink font-medium">Played</span>
+                <span className="text-[var(--color-olive)] font-medium animate-fade-rise">
+                  Played
+                </span>
               )
             )}
           </div>

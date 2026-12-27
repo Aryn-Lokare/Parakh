@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
+import { isValidSessionId, isValidUuid } from "@/lib/game-validation";
 import {
   attachPlayerCookie,
   getOrCreatePlayer,
@@ -48,9 +49,13 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (!body.sentenceId || !body.clipAId || !body.sessionId) {
+  if (
+    !isValidUuid(body.sentenceId) ||
+    !isValidUuid(body.clipAId) ||
+    !isValidSessionId(body.sessionId)
+  ) {
     return NextResponse.json(
-      { error: "Missing required vote fields." },
+      { error: "Missing or invalid vote fields." },
       { status: 400 },
     );
   }
@@ -226,7 +231,7 @@ export async function POST(request: NextRequest) {
 
   // Standard 2-clip CSV blind comparison vote
   if (
-    !body.clipBId ||
+    !isValidUuid(body.clipBId) ||
     !body.preference ||
     !VALID_PREFERENCES.has(body.preference)
   ) {

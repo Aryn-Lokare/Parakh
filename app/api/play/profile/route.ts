@@ -1,8 +1,11 @@
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
+import { validateNickname } from "@/lib/game-validation";
 import {
+  attachOnboardedCookie,
   attachPlayerCookie,
   getOrCreatePlayer,
+  isDefaultNickname,
   PLAYER_COOKIE_NAME,
 } from "@/lib/player";
 import { checkTextSafety } from "@/lib/safety";
@@ -10,8 +13,6 @@ import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 import { LANGUAGES, type LanguageKey } from "@/lib/types";
 
 const VALID_LANGUAGES = new Set<LanguageKey>(LANGUAGES.map((l) => l.key));
-const NICKNAME_BLOCK_RE =
-  /(?:https?:\/\/|www\.|@|\+?\d[\d\s-]{6,}\d|\.(?:com|in|org|net)\b)/i;
 
 export async function POST(request: NextRequest) {
   if (!isSupabaseConfigured()) {
@@ -63,34 +64,27 @@ export async function POST(request: NextRequest) {
   }
 
   const { player, isNewCookie } = playerState;
-  const trimmedNick = (body.nickname ?? "").trim().replace(/\s+/g, " ");
+  const rawNick = body.nickname ?? "";
+  const trimmedNick = rawNick.trim().replace(/\s+/g, " ");
 
   let nextNickname = player.nickname || "Player";
   const shouldValidateNick = body.mode !== "vote" || trimmedNick.length > 0;
 
   if (shouldValidateNick) {
-    if (trimmedNick.length < 2 || trimmedNick.length > 20) {
+    const nickCheck = validateNickname(rawNick);
+    if (!nickCheck.ok) {
+      return NextResponse.json({ error: nickCheck.error }, { status: 400 });
+    }
+
+    const safety = await checkTextSafety(`Display nickname: ${nickCheck.nickname}`);
+    if (safety.verdict === "unsafe") {
       return NextResponse.json(
-        { error: "Nickname must be between 2 and 20 characters." },
+        { error: "Please choose a different nickname." },
         { status: 400 },
       );
     }
-    if (NICKNAME_BLOCK_RE.test(trimmedNick)) {
-      return NextResponse.json(
-        { error: "Keep links, emails, and phone numbers out of your nickname." },
-        { status: 400 },
-      );
-    }
-    if (trimmedNick.toLowerCase() !== "player") {
-      const safety = await checkTextSafety(`Display nickname: ${trimmedNick}`);
-      if (safety.verdict === "unsafe") {
-        return NextResponse.json(
-          { error: "Please choose a different nickname." },
-          { status: 400 },
-        );
-      }
-    }
-    nextNickname = trimmedNick;
+
+    nextNickname = nickCheck.nickname;
   }
 
   const supabase = getSupabaseAdmin();
@@ -120,14 +114,17 @@ export async function POST(request: NextRequest) {
 
   const res = NextResponse.json({
     ok: true,
+    onboarded: true,
     player: {
       id: player.id,
       nickname: nextNickname,
       languages,
       shots: player.shots,
       onboardingDone: true,
+      needsNickname: isDefaultNickname(nextNickname),
     },
   });
   if (isNewCookie) attachPlayerCookie(res, player.cookie_token);
+  attachOnboardedCookie(res);
   return res;
 }

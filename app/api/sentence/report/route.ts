@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isValidSessionId, isValidUuid } from "@/lib/game-validation";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 
 export async function POST(request: NextRequest) {
@@ -20,9 +21,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  if (!body.sentenceId || !body.sessionId || body.sessionId.length < 8) {
+  if (!isValidUuid(body.sentenceId) || !isValidSessionId(body.sessionId)) {
     return NextResponse.json(
-      { error: "Missing sentenceId or sessionId." },
+      { error: "Invalid sentenceId or sessionId." },
       { status: 400 },
     );
   }

@@ -45,52 +45,60 @@ export default function LeaderboardPage() {
   }, []);
 
   return (
-    <div className="max-w-[1120px] mx-auto px-5 md:px-8 py-12 md:py-16">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-        <div className="max-w-[760px]">
+    <div className="max-w-[960px] mx-auto px-5 md:px-8 py-12 md:py-20">
+      <div className="max-w-[760px] mx-auto text-center space-y-5">
+        <div className="space-y-3">
           <h1 className="font-display font-normal text-[length:var(--text-display-s)] leading-[1.06] tracking-[var(--tracking-display)] text-ink">
             Leaderboard.{" "}
-            <span className="text-muted">Confirmed voice trips</span>
+            <span className="text-[var(--color-stone)]">
+              Confirmed voice trips
+            </span>
           </h1>
-          <p className="mt-3 text-base text-muted">
+          <p className="text-base text-muted">
             A trip counts as 1 point once at least 3 other listeners judge the
             clip and more than half mark something wrong.
           </p>
         </div>
 
-        <Link
-          href="/play"
-          className="inline-flex items-center justify-center rounded-pill bg-accent hover:bg-accent-hover text-accent-ink text-sm md:text-base font-medium px-6 py-3 shrink-0 whitespace-nowrap transition-colors duration-150 active:translate-y-px"
-        >
-          Play again
-        </Link>
+        <div className="flex justify-center">
+          <Link
+            href="/play"
+            className="w-full sm:w-auto inline-flex items-center justify-center rounded-pill bg-accent hover:bg-accent-hover text-accent-ink text-sm md:text-base font-medium px-7 min-h-[48px] shrink-0 whitespace-nowrap transition-colors duration-[var(--dur-short)] ease-[var(--ease-out)] active:translate-y-px"
+          >
+            Play again
+          </Link>
+        </div>
       </div>
 
-      <div className="mt-10 space-y-6">
+      <div className="mt-12 space-y-8">
         {currentPlayer && (
-          <div className="rounded-card border border-rule bg-paper-2 p-5 md:p-6 flex flex-wrap items-center justify-between gap-4">
+          <div className="max-w-[820px] mx-auto rounded-card border border-rule bg-[var(--color-sage-pale)]/60 p-6 md:p-7 flex flex-col sm:flex-row items-center justify-between gap-6 text-center sm:text-left animate-fade-rise">
             <div>
-              <p className="text-xs font-medium text-muted">Your standing</p>
-              <p className="mt-1 text-lg font-medium text-ink">
+              <p className="text-xs font-medium text-[var(--color-olive)]">
+                Your standing
+              </p>
+              <p className="mt-1 text-xl font-medium text-ink">
                 {currentPlayer.nickname}
               </p>
             </div>
-            <div className="flex flex-wrap gap-6 num">
+            <div className="flex flex-wrap items-center justify-center gap-8 text-center num">
               <div>
-                <p className="text-xs text-muted">Confirmed trips</p>
-                <p className="text-xl font-medium text-accent">
+                <p className="text-xs text-[var(--color-stone)]">
+                  Confirmed trips
+                </p>
+                <p className="mt-1 text-2xl font-medium text-ink">
                   {currentPlayer.confirmedTrips}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-muted">Pending</p>
-                <p className="text-xl font-medium text-ink">
+                <p className="text-xs text-[var(--color-stone)]">Pending</p>
+                <p className="mt-1 text-2xl font-medium text-ink">
                   {currentPlayer.pendingCount}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-muted">Sentences</p>
-                <p className="text-xl font-medium text-ink">
+                <p className="text-xs text-[var(--color-stone)]">Sentences</p>
+                <p className="mt-1 text-2xl font-medium text-ink">
                   {currentPlayer.submissionsCount}
                 </p>
               </div>
@@ -99,55 +107,99 @@ export default function LeaderboardPage() {
         )}
 
         {migrationNeeded ? (
-          <div className="rounded-card border border-rule bg-surface shadow-card p-6 md:p-8 space-y-3">
+          <div className="max-w-[760px] mx-auto rounded-card border border-rule bg-surface shadow-card p-6 md:p-8 text-center space-y-3">
             <h2 className="font-display font-normal text-[length:var(--text-title)] leading-[1.2] text-ink">
-              Run database migration to enable /leaderboard
+              Leaderboard setup pending
             </h2>
             <p className="text-base text-muted">
-              Run{" "}
-              <code className="text-sm text-ink">
-                supabase/trip_the_voice_migration.sql
-              </code>{" "}
-              in your Supabase SQL Editor, then reload this page.
+              Complete the database setup, then reload this page.
             </p>
           </div>
         ) : loading ? (
-          <div className="rounded-card border border-rule bg-surface shadow-card p-8 text-base text-muted">
+          <div className="max-w-[760px] mx-auto rounded-card border border-rule bg-surface shadow-card p-8 text-center text-base text-muted">
             Loading leaderboard…
           </div>
         ) : errorMsg ? (
-          <div className="rounded-card border border-rule bg-surface shadow-card p-6 md:p-8">
-            <p className="text-base text-accent" role="alert">
+          <div className="max-w-[760px] mx-auto rounded-card border border-rule bg-surface shadow-card p-6 md:p-8 text-center">
+            <p className="text-base text-[var(--color-error)]" role="alert">
               {errorMsg}
             </p>
           </div>
         ) : entries.length === 0 ? (
-          <div className="rounded-card border border-rule bg-surface shadow-card p-6 md:p-8 space-y-4">
+          <div className="max-w-[760px] mx-auto rounded-card border border-rule bg-surface shadow-card p-6 sm:p-8 text-center space-y-4">
             <h2 className="font-display font-normal text-[length:var(--text-title)] leading-[1.2] text-ink">
               No submissions scored yet
             </h2>
             <p className="text-base text-muted">
-              Submit a tricky sentence on /play and invite listeners on /vote to
-              confirm trips.
+              Submit a tricky sentence and invite listeners to confirm trips.
             </p>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-3">
               <Link
                 href="/play"
-                className="inline-flex items-center justify-center rounded-pill bg-accent hover:bg-accent-hover text-accent-ink text-sm font-medium px-6 py-3 whitespace-nowrap transition-colors duration-150 active:translate-y-px"
+                className="w-full sm:w-auto inline-flex items-center justify-center rounded-pill bg-accent hover:bg-accent-hover text-accent-ink text-sm font-medium px-6 min-h-[44px] whitespace-nowrap transition-colors duration-[var(--dur-short)] ease-[var(--ease-out)] active:translate-y-px"
               >
                 Play again
               </Link>
               <Link
                 href="/vote"
-                className="inline-flex items-center justify-center rounded-pill border border-rule bg-surface hover:border-ink text-ink text-sm font-medium px-6 py-3 whitespace-nowrap transition-colors duration-150 active:translate-y-px"
+                className="w-full sm:w-auto inline-flex items-center justify-center rounded-pill border border-[var(--color-stone)] bg-surface hover:bg-paper text-[var(--color-stone)] text-sm font-medium px-6 min-h-[44px] whitespace-nowrap transition-colors duration-150 active:translate-y-px"
               >
-                Judge on /vote
+                Vote on clips
               </Link>
             </div>
           </div>
         ) : (
-          <div className="rounded-card border border-rule bg-surface shadow-card overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <div className="max-w-[880px] mx-auto rounded-card border border-rule bg-surface shadow-card overflow-hidden">
+            {/* Mobile stacked rows: fits cleanly with zero horizontal scroll */}
+            <div className="sm:hidden divide-y divide-rule">
+              {entries.map((entry, idx) => (
+                <div
+                  key={`mobile-${entry.playerId}`}
+                  className={`p-4 space-y-3 ${
+                    entry.isCurrentPlayer
+                      ? "bg-[var(--color-gold-pale)]/40"
+                      : ""
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="text-xs font-medium text-muted num shrink-0">
+                      #{idx + 1}
+                    </span>
+                    <span className="text-sm font-medium text-ink truncate">
+                      {entry.nickname}
+                    </span>
+                    {entry.isCurrentPlayer && (
+                      <span className="text-xs text-[var(--color-olive)] shrink-0">
+                        (You)
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-center num">
+                    <div>
+                      <p className="text-xs text-muted">Trips</p>
+                      <p className="text-sm font-medium text-ink">
+                        {entry.confirmedTrips}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted">Pending</p>
+                      <p className="text-sm text-muted">
+                        {entry.pendingCount}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted">Sentences</p>
+                      <p className="text-sm text-muted">
+                        {entry.submissionsCount}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop table */}
+            <table className="hidden sm:table w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-rule text-xs font-medium text-muted">
                   <th className="py-4 px-5">Rank</th>
@@ -161,13 +213,17 @@ export default function LeaderboardPage() {
                 {entries.map((entry, idx) => (
                   <tr
                     key={entry.playerId}
-                    className={entry.isCurrentPlayer ? "bg-paper-2" : ""}
+                    className={
+                      entry.isCurrentPlayer ? "bg-[var(--color-gold-pale)]/40" : ""
+                    }
                   >
                     <td className="py-4 px-5 text-muted num">{idx + 1}</td>
                     <td className="py-4 px-5 font-medium text-ink">
                       {entry.nickname}
                       {entry.isCurrentPlayer && (
-                        <span className="ml-2 text-xs text-accent">(You)</span>
+                        <span className="ml-2 text-xs text-[var(--color-olive)]">
+                          (You)
+                        </span>
                       )}
                     </td>
                     <td className="py-4 px-5 text-right font-medium text-ink num">
@@ -186,16 +242,16 @@ export default function LeaderboardPage() {
           </div>
         )}
 
-        <div className="flex flex-wrap gap-6 pt-2">
+        <div className="flex flex-wrap items-center justify-center gap-6 pt-2">
           <Link
             href="/play"
-            className="text-sm text-muted hover:text-ink underline underline-offset-4 transition-colors duration-150 whitespace-nowrap"
+            className="inline-flex items-center min-h-[44px] text-sm text-[var(--color-stone)] hover:text-ink underline underline-offset-4 transition-colors duration-150 whitespace-nowrap"
           >
             Play again
           </Link>
           <Link
             href="/vote"
-            className="text-sm text-muted hover:text-ink underline underline-offset-4 transition-colors duration-150 whitespace-nowrap"
+            className="inline-flex items-center min-h-[44px] text-sm text-[var(--color-stone)] hover:text-ink underline underline-offset-4 transition-colors duration-150 whitespace-nowrap"
           >
             Vote on sentences
           </Link>
