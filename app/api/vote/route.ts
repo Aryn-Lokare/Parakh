@@ -7,12 +7,14 @@ import {
   PLAYER_COOKIE_NAME,
 } from "@/lib/player";
 import { maybeHideReportedSentence } from "@/lib/sentence-moderation";
+import { awardVoteBonusShot } from "@/lib/shot-bonus";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
-import type {
-  VisitorVerdict,
-  VotePayload,
-  VotePreference,
-  WrongReasonKey,
+import {
+  VOTES_PER_BONUS_SHOT,
+  type VisitorVerdict,
+  type VotePayload,
+  type VotePreference,
+  type WrongReasonKey,
 } from "@/lib/types";
 
 const VALID_PREFERENCES = new Set<VotePreference>([
@@ -248,16 +250,10 @@ export async function POST(request: NextRequest) {
     let shotsLeft: number | undefined;
     let totalVotes: number | undefined;
     if (playerId && !isSelfVote) {
-      const { data: bonusRes } = await supabase.rpc("award_vote_bonus_shot", {
-        p_player_id: playerId,
-      });
-      awardedShots = Number(bonusRes?.awarded_shots ?? 0);
-      if (typeof bonusRes?.shots_left === "number") {
-        shotsLeft = bonusRes.shots_left;
-      }
-      if (typeof bonusRes?.total_votes === "number") {
-        totalVotes = bonusRes.total_votes;
-      }
+      const bonus = await awardVoteBonusShot(supabase, playerId);
+      awardedShots = bonus.awardedShots;
+      shotsLeft = bonus.shotsLeft;
+      totalVotes = bonus.totalVotes;
     }
 
     const okRes = NextResponse.json({
@@ -279,7 +275,9 @@ export async function POST(request: NextRequest) {
       shotsLeft,
       totalVotes,
       votesTowardNextShot:
-        typeof totalVotes === "number" ? totalVotes % 5 : undefined,
+        typeof totalVotes === "number"
+          ? totalVotes % VOTES_PER_BONUS_SHOT
+          : undefined,
     });
     if (newPlayerToken) attachPlayerCookie(okRes, newPlayerToken);
     return okRes;
@@ -357,16 +355,10 @@ export async function POST(request: NextRequest) {
         .eq("voter_session_id", body.sessionId)
         .is("player_id", null);
 
-      const { data: bonusRes } = await supabase.rpc("award_vote_bonus_shot", {
-        p_player_id: playerId,
-      });
-      awardedShots = Number(bonusRes?.awarded_shots ?? 0);
-      if (typeof bonusRes?.shots_left === "number") {
-        shotsLeft = bonusRes.shots_left;
-      }
-      if (typeof bonusRes?.total_votes === "number") {
-        totalVotes = bonusRes.total_votes;
-      }
+      const bonus = await awardVoteBonusShot(supabase, playerId);
+      awardedShots = bonus.awardedShots;
+      shotsLeft = bonus.shotsLeft;
+      totalVotes = bonus.totalVotes;
     } catch {
       // Non-fatal if migration isn't run yet
     }
@@ -378,7 +370,9 @@ export async function POST(request: NextRequest) {
     shotsLeft,
     totalVotes,
     votesTowardNextShot:
-      typeof totalVotes === "number" ? totalVotes % 5 : undefined,
+      typeof totalVotes === "number"
+        ? totalVotes % VOTES_PER_BONUS_SHOT
+        : undefined,
   });
   if (newPlayerToken) attachPlayerCookie(res, newPlayerToken);
   return res;

@@ -14,6 +14,7 @@ import {
 } from "@/lib/supabase";
 import {
   LANGUAGES,
+  VOTES_PER_BONUS_SHOT,
   type BlindBallot,
   type LanguageCounts,
   type LanguageKey,
@@ -333,7 +334,7 @@ export async function GET(request: NextRequest) {
       activeFilter,
       playerLanguages,
       playerTotalVotes,
-      playerVotesTowardNextShot: playerTotalVotes % 5,
+      playerVotesTowardNextShot: playerTotalVotes % VOTES_PER_BONUS_SHOT,
       playerShots,
       page: safePage,
       pageSize,

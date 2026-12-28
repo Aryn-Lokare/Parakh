@@ -1,5 +1,7 @@
 export type LanguageKey = "marathi" | "hindi" | "hinglish" | "marathi_english";
 
+export const VOTES_PER_BONUS_SHOT = 4;
+
 export type VoiceModelKey = "v4_pro" | "v4_flash";
 
 export type VotePreference = "a_better" | "b_better" | "no_difference";

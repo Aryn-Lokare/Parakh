@@ -22,7 +22,7 @@ Landing (/) ──▶ One-Time Onboarding (/onboarding) ──▶ Play Arena (/p
    - **Auto language detection + manual overrides:** Supports **Auto-detect** (default) as well as manual pills for **Hindi**, **Marathi**, **Hinglish**, and **Marathi-English**. Typed text gets instant client-side preview (`detectLanguageLocally`) and server classification via `sarvam-105b`; spoken audio uses `saaras:v4` (`language_code: "unknown"`, `codemix` mode) to recognize the spoken language automatically.
    - **Real-time voice dictation (`Speak (15s)`):** Streams live interim browser speech (`SpeechRecognition` when supported) alongside rolling `1.6s` Sarvam `saaras:v4` audio chunks and a final transcription pass on stop.
    - **Safety, anti-spam & shot economy:** Players start with `5` shots. Sentences (`>= 3` words, `<= 150` chars, no emails/URLs/phones) pass `sarvam-105b` safety checks before synthesizing speech (`synthesizeSpeech`), uploading `.wav` clips to Supabase Storage, running `saaras:v4` verification, and appearing in **My input sentences** and `/vote`. Duplicate normalized sentences replay existing audio without spending a shot.
-   - **Earn more shots:** Cast `5` votes on `/vote` for `+1` shot, or get `+3` bonus shots when `3+` other listeners judge your clip and `> 50%` mark it wrong.
+   - **Earn more shots:** Cast `4` votes on `/vote` for `+1` shot, or get `+3` bonus shots when `3+` other listeners judge your clip and `> 50%` mark it wrong.
 4. **Crowd & Blind Voting (`/vote`):**
    - Center-aligned 2-column grid (`10` items/page) prioritizing safe public **visitor sentences** (`Said correctly` vs `Something is wrong` with optional `Number`, `Name`, `Pronunciation`, `Unfair sentence` tags, plus `Report`), falling back to **CSV blind 2-clip comparisons** (`Clip A` vs `Clip B` vs `No difference`, plus wrong-clip and wrong-tone checks) when no unvoted visitor sentences remain in the selected filter.
    - Audio clip(s) must finish playing before vote controls unlock. `2+` distinct reports or `Unfair sentence` flags automatically hide a sentence for moderation.
@@ -77,7 +77,7 @@ Landing (/) ──▶ One-Time Onboarding (/onboarding) ──▶ Play Arena (/p
 | `POST /api/transcribe` | Auth- & rate-limited `saaras:v4` transcription supporting rolling `live=1` chunks and auto language inference |
 | `GET /api/vote/list` | Paginated visitor + CSV ballot feed with language counts and filters |
 | `GET /api/vote/next` | Next unvoted blind ballot (RPC + fallback query) |
-| `POST /api/vote` | Records visitor or pair vote, updates trip rewards, and awards `+1` shot per `5` votes |
+| `POST /api/vote` | Records visitor or pair vote, updates trip rewards, and awards `+1` shot per `4` votes |
 | `POST /api/sentence/report` | Records report and auto-hides sentences after `2+` distinct flags |
 | `GET /api/leaderboard` | Computes player rankings and current player standing |
 | `GET /api/report` | Returns separated game and CSV report summary (`get_separated_report_summary` RPC) |

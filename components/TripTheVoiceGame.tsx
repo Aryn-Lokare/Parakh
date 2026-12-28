@@ -21,6 +21,7 @@ import {
 import {
   LANGUAGES,
   LANGUAGE_LABELS,
+  VOTES_PER_BONUS_SHOT,
   type LanguageKey,
   type VisitorVerdict,
   type WrongReasonKey,
@@ -593,7 +594,8 @@ export function TripTheVoiceGame() {
     language === "auto" && text.trim().length > 0
       ? detectLanguageLocally(text, spokenDetectedLang ?? undefined)
       : null;
-  const votesNeeded = 5 - (votesTowardNextShot % 5);
+  const votesNeeded =
+    VOTES_PER_BONUS_SHOT - (votesTowardNextShot % VOTES_PER_BONUS_SHOT);
   const canSubmit =
     !loadingState &&
     !migrationNeeded &&

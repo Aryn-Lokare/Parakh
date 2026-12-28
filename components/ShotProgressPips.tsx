@@ -1,5 +1,7 @@
 "use client";
 
+import { VOTES_PER_BONUS_SHOT } from "@/lib/types";
+
 interface ShotProgressPipsProps {
   shots?: number | null;
   votesTowardNextShot: number;
@@ -8,6 +10,8 @@ interface ShotProgressPipsProps {
   showShotsCount?: boolean;
 }
 
+const PIP_INDEXES = Array.from({ length: VOTES_PER_BONUS_SHOT }, (_, i) => i);
+
 export function ShotProgressPips({
   shots,
   votesTowardNextShot,
@@ -15,8 +19,10 @@ export function ShotProgressPips({
   loading = false,
   showShotsCount = true,
 }: ShotProgressPipsProps) {
-  const filled = ((votesTowardNextShot % 5) + 5) % 5;
-  const needed = 5 - filled;
+  const filled =
+    ((votesTowardNextShot % VOTES_PER_BONUS_SHOT) + VOTES_PER_BONUS_SHOT) %
+    VOTES_PER_BONUS_SHOT;
+  const needed = VOTES_PER_BONUS_SHOT - filled;
 
   if (loading) {
     return (
@@ -44,9 +50,9 @@ export function ShotProgressPips({
 
       <span
         className="inline-flex items-center gap-1"
-        aria-label={`${filled} of 5 votes toward next shot`}
+        aria-label={`${filled} of ${VOTES_PER_BONUS_SHOT} votes toward next shot`}
       >
-        {[0, 1, 2, 3, 4].map((pip) => (
+        {PIP_INDEXES.map((pip) => (
           <span
             key={pip}
             aria-hidden="true"

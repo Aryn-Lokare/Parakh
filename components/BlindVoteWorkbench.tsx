@@ -7,6 +7,7 @@ import { VotingCard, type VoteOutcomeStats } from "@/components/VotingCard";
 import { isSoundMuted, setSoundMuted } from "@/lib/sound-cues";
 import {
   LANGUAGES,
+  VOTES_PER_BONUS_SHOT,
   type BallotFeedResponse,
   type BlindBallot,
   type LanguageFilterKey,
@@ -180,7 +181,7 @@ export function BlindVoteWorkbench({
     setVotesTowardNextShot(
       typeof stats?.votesTowardNextShot === "number"
         ? stats.votesTowardNextShot
-        : nextTotal % 5,
+        : nextTotal % VOTES_PER_BONUS_SHOT,
     );
     if (typeof stats?.shotsLeft === "number") {
       setPlayerShots(stats.shotsLeft);
@@ -207,7 +208,8 @@ export function BlindVoteWorkbench({
   ];
 
   const votedOnPage = items.filter((it) => it.alreadyVoted).length;
-  const votesNeededForNextShot = 5 - (votesTowardNextShot % 5);
+  const votesNeededForNextShot =
+    VOTES_PER_BONUS_SHOT - (votesTowardNextShot % VOTES_PER_BONUS_SHOT);
 
   return (
     <div>
@@ -305,7 +307,8 @@ export function BlindVoteWorkbench({
               </p>
             </div>
             <span className="rounded-pill bg-surface border border-rule px-4 py-1.5 text-xs font-medium text-ink num">
-              {votesTowardNextShot % 5} / 5 votes
+              {votesTowardNextShot % VOTES_PER_BONUS_SHOT} /{" "}
+              {VOTES_PER_BONUS_SHOT} votes
             </span>
           </div>
         )}

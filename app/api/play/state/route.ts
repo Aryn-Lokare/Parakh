@@ -13,6 +13,7 @@ import {
   getSupabaseAdmin,
   isSupabaseConfigured,
 } from "@/lib/supabase";
+import { VOTES_PER_BONUS_SHOT } from "@/lib/types";
 
 export async function GET() {
   await connection();
@@ -142,7 +143,7 @@ export async function GET() {
           onboarded: player.onboarding_done,
           needsNickname: isDefaultNickname(player.nickname),
           totalVotes: voteCount,
-          votesTowardNextShot: voteCount % 5,
+          votesTowardNextShot: voteCount % VOTES_PER_BONUS_SHOT,
         },
         dailyCapReached,
         dailyRemaining: Math.max(0, dailyCap - usedToday),

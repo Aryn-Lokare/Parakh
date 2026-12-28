@@ -19,7 +19,11 @@ import {
   isSupabaseConfigured,
   VOICE_CLIPS_BUCKET,
 } from "@/lib/supabase";
-import { LANGUAGES, type LanguageKey } from "@/lib/types";
+import {
+  LANGUAGES,
+  VOTES_PER_BONUS_SHOT,
+  type LanguageKey,
+} from "@/lib/types";
 
 const VALID_LANGUAGES = new Set<LanguageKey>(LANGUAGES.map((l) => l.key));
 const SUBMIT_WINDOW_MS = 60 * 60 * 1000;
@@ -224,7 +228,7 @@ export async function POST(request: NextRequest) {
   if (player.shots <= 0) {
     const errRes = NextResponse.json(
       {
-        error: "You are out of shots. Vote on 5 sentences to earn 1 more shot.",
+        error: `You are out of shots. Vote on ${VOTES_PER_BONUS_SHOT} sentences to earn 1 more shot.`,
         code: "no_shots_left",
         shotsLeft: 0,
       },
@@ -315,7 +319,7 @@ export async function POST(request: NextRequest) {
     const message =
       reason === "daily_cap_reached"
         ? "New shots tomorrow. Today’s generation limit has been reached, and voting stays open."
-        : "You are out of shots. Vote on 5 sentences to earn 1 more shot.";
+        : `You are out of shots. Vote on ${VOTES_PER_BONUS_SHOT} sentences to earn 1 more shot.`;
     const errRes = NextResponse.json(
       { error: message, code: reason, shotsLeft: player.shots },
       { status: 429 },
