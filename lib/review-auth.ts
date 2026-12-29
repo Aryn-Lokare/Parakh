@@ -9,7 +9,7 @@ export function isReviewConfigured(): boolean {
 
 function getReviewSecret(): string {
   const pw = process.env.REVIEW_PASSWORD || "";
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.slice(0, 16) || "parakh-review";
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.slice(0, 16) || "";
   return `${pw}:${key}`;
 }
 
